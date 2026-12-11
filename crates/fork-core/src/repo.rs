@@ -276,12 +276,53 @@ pub fn branch_commits(repo: &Repository, tip: &str, skip: usize, limit: usize) -
     for oid in walk.skip(skip).take(limit) {
         let oid = oid?;
         let c = repo.find_commit(oid)?;
-        out.push(ListCommit {
-            id: oid.to_string(),
-            short: short(&oid),
-            subject: c.summary().unwrap_or("").to_string(),
-            time: c.time().seconds(),
-        });
+        out.push(list_commit(oid, &c));
     }
     Ok(out)
+}
+
+pub(crate) fn list_commit(oid: Oid, c: &git2::Commit) -> ListCommit {
+    ListCommit {
+        id: oid.to_string(),
+        short: short(&oid),
+        subject: c.summary().unwrap_or("").to_string(),
+        author: c.author().name().unwrap_or("").to_string(),
+        time: c.time().seconds(),
+    }
+}
+
+/// Most commits listed as unique to a branch; a longer run is cut off.
+pub const MAX_UNIQUE: usize = 10_000;
+
+/// Commits of a branch split by its base branch: `unique` (only on this branch,
+/// filled when `skip` is 0) and a page of `shared` commits (reachable from the
+/// base too), both newest first. Without a base every commit counts as shared.
+pub fn branch_log(repo: &Repository, tip: &str, base: Option<&str>, skip: usize, limit: usize) -> Result<BranchLog, git2::Error> {
+    let tip = Oid::from_str(tip)?;
+    let mut unique_ids = HashSet::new();
+    let mut unique = Vec::new();
+    if let Some(base) = base {
+        let mut walk = repo.revwalk()?;
+        walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)?;
+        walk.push(tip)?;
+        walk.hide(Oid::from_str(base)?)?;
+        for oid in walk.take(MAX_UNIQUE) {
+            let oid = oid?;
+            unique_ids.insert(oid);
+            if skip == 0 {
+                unique.push(list_commit(oid, &repo.find_commit(oid)?));
+            }
+        }
+    }
+    let mut walk = repo.revwalk()?;
+    walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)?;
+    walk.push(tip)?;
+    let mut shared = Vec::with_capacity(limit);
+    let mut rest = walk.filter(|o| o.as_ref().map_or(true, |o| !unique_ids.contains(o))).skip(skip);
+    for oid in rest.by_ref().take(limit) {
+        let oid = oid?;
+        shared.push(list_commit(oid, &repo.find_commit(oid)?));
+    }
+    let done = rest.next().is_none();
+    Ok(BranchLog { unique, shared, done })
 }

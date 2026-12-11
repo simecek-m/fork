@@ -5,7 +5,7 @@
 use git2::{Repository, Sort};
 
 use crate::model::{ListCommit, RepoRefs};
-use crate::repo::{push_all, short};
+use crate::repo::{list_commit, push_all};
 
 /// Lower case without diacritics, for matching ("Žluťoučký" → "zlutoucky").
 pub fn fold(s: &str) -> String {
@@ -66,12 +66,7 @@ pub fn find_commits(repo: &Repository, refs: &RepoRefs, query: &str, limit: usiz
         let by_id = hex && oid.to_string().starts_with(&q);
         let c = repo.find_commit(oid)?;
         if by_id || fold(&String::from_utf8_lossy(c.message_bytes())).contains(&q) {
-            out.push(ListCommit {
-                id: oid.to_string(),
-                short: short(&oid),
-                subject: c.summary().unwrap_or("").to_string(),
-                time: c.author().when().seconds(),
-            });
+            out.push(ListCommit { time: c.author().when().seconds(), ..list_commit(oid, &c) });
             if out.len() >= limit {
                 break;
             }

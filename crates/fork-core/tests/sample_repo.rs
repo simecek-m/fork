@@ -208,3 +208,34 @@ fn finds_commits_by_message_and_id_prefix() {
     let cancelled = fork_core::search::find_commits(&r, &refs, "release", 5, &|| true).unwrap();
     assert!(cancelled.is_empty());
 }
+
+#[test]
+fn branch_log_splits_unique_and_shared_commits() {
+    let tmp = tempfile::tempdir().unwrap();
+    sample(tmp.path());
+    let r = repo::open(tmp.path()).unwrap();
+    let refs = repo::read_refs(&r).unwrap();
+    let tip = |n: &str| refs.branches.iter().find(|b| b.name == n).unwrap().tip.clone();
+
+    // feature/login: "from dev · +3 / −5 · 8 commits"
+    let log = repo::branch_log(&r, &tip("feature/login"), Some(&tip("dev")), 0, 100).unwrap();
+    let subjects: Vec<_> = log.unique.iter().map(|c| c.subject.as_str()).collect();
+    assert_eq!(subjects, ["Add remember-me checkbox to the login form", "Validate e-mail and password before submitting", "Scaffold the login screen and route"]);
+    assert_eq!(log.shared.len(), 5);
+    assert_eq!(log.shared[0].subject, "Show the vehicle detail icon in dark mode");
+    assert!(log.done);
+    assert_eq!(log.unique[0].author, "Jana Nováková");
+
+    // Paging the shared part does not repeat the unique commits.
+    let p2 = repo::branch_log(&r, &tip("feature/login"), Some(&tip("dev")), 3, 100).unwrap();
+    assert!(p2.unique.is_empty());
+    assert_eq!(p2.shared.len(), 2);
+    let p1 = repo::branch_log(&r, &tip("feature/login"), Some(&tip("dev")), 0, 3).unwrap();
+    assert!(!p1.done);
+
+    // A merged branch has nothing of its own; without a base everything is shared.
+    assert!(repo::branch_log(&r, &tip("fix/null-token"), Some(&tip("dev")), 0, 100).unwrap().unique.is_empty());
+    let main = repo::branch_log(&r, &tip("main"), None, 0, 100).unwrap();
+    assert!(main.unique.is_empty());
+    assert_eq!(main.shared.len(), 6);
+}

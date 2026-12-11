@@ -163,7 +163,21 @@ pub struct ListCommit {
     pub id: String,
     pub short: String,
     pub subject: String,
+    pub author: String,
     pub time: i64,
+}
+
+/// Commits of one branch for the branch window: the ones only this branch has
+/// (newest first), then a page of the ones it shares with its base.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BranchLog {
+    /// Commits reachable from the branch but not from its base (first page only).
+    pub unique: Vec<ListCommit>,
+    /// A page of the commits the branch shares with its base.
+    pub shared: Vec<ListCommit>,
+    /// No more shared commits after this page.
+    pub done: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
