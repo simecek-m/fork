@@ -3,6 +3,7 @@
 //! The app is read-only: no command here modifies the repository.
 
 mod config;
+mod launch;
 mod menu;
 mod session;
 
@@ -232,7 +233,7 @@ async fn commit_detail(state: State<'_, AppState>, id: String) -> Result<CommitD
     .map_err(|e| e.to_string())?
 }
 
-// ---------------------------------------------------------------- aplikace
+// ---------------------------------------------------------------- app
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -359,10 +360,27 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let cfg = config::load();
-    tauri::Builder::default()
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let start_path = launch::path_from_args(std::env::args(), &cwd);
+    let app = tauri::Builder::default()
+        // Must be the first plugin: a second launch hands its arguments to this instance and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            match launch::path_from_args(argv, std::path::Path::new(&cwd)) {
+                Some(path) => launch::open_in_running(app, path),
+                None => {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.unminimize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                }
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .manage(AppState { config: Mutex::new(cfg), session: Mutex::new(None), generation: Arc::new(AtomicU64::new(0)) })
+        .manage(launch::StartPath(Mutex::new(start_path)))
+        .manage(launch::UiReady::default())
         .invoke_handler(tauri::generate_handler![
             get_config,
             set_config,
@@ -380,6 +398,7 @@ pub fn run() {
             commit_detail,
             version_info,
             open_settings,
+            launch::take_start_path,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -407,6 +426,15 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Fork");
+        .build(tauri::generate_context!())
+        .expect("error while building Fork");
+    app.run(|_app, _event| {
+        // macOS: `open -a Fork <folder>` and "Open With" deliver the folder as a file URL.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = &_event {
+            if let Some(path) = urls.iter().find_map(|u| u.to_file_path().ok()) {
+                launch::open_in_running(_app, path.to_string_lossy().into_owned());
+            }
+        }
+    });
 }

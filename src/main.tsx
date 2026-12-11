@@ -102,6 +102,14 @@ function App({ startPath }: { startPath: string | null }) {
     };
   }, [pick, closeRepo, reload, openPath, cfg]);
 
+  // A folder from a second launch (`fork <path>`) or from the OS opens in this window.
+  useEffect(() => {
+    const un = listen<string>('open-path', (e) => openPath(e.payload));
+    return () => {
+      un.then((f) => f());
+    };
+  }, [openPath]);
+
   // Suppress the browser context menu (the app should feel native).
   useEffect(() => {
     const f = (e: MouseEvent) => {
@@ -120,8 +128,9 @@ function App({ startPath }: { startPath: string | null }) {
 }
 
 initAppearance().then(async (cfg) => {
-  let startPath: string | null = null;
-  if (cfg.onStartup === 'last' && cfg.recent.length) {
+  // A folder given on the command line wins over the "On startup" setting.
+  let startPath: string | null = await api.takeStartPath().catch(() => null);
+  if (!startPath && cfg.onStartup === 'last' && cfg.recent.length) {
     const recent = await api.listRecent();
     startPath = recent.find((r) => r.exists)?.path ?? null;
   }

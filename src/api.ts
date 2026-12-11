@@ -63,6 +63,8 @@ export const api = {
   commitDetail: (id: string) => invoke<CommitDetail>('commit_detail', { id }),
   versionInfo: () => invoke<VersionInfo>('version_info'),
   openSettings: (section?: string) => invoke<void>('open_settings', { section: section ?? null }),
+  /** Folder passed on the command line (`fork <path>`), returned once. */
+  takeStartPath: () => invoke<string | null>('take_start_path'),
 };
 
 export function errorPath(e: OpenError): { path: string; message: string } {

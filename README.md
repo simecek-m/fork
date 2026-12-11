@@ -72,6 +72,10 @@ The repository is found from a subfolder too (`.git` as a folder or a file). Err
 permission, bare repository, corrupted repository) are shown inline above the drop zone. A missing folder in
 the recent list is greyed out with a Remove button.
 
+**Command line**: `fork <folder>` opens that repository (a subfolder works too) and wins over the
+"On startup" setting. Fork runs as a single instance: a second launch hands its folder to the running
+window instead of opening another one. On macOS `open -a Fork <folder>` and Open With do the same.
+
 **Settings**: a separate non-modal 820×600 window, single instance, changes apply immediately.
 Windows: navigation on the left. macOS: tabs with icons at the top, the window height follows the content.
 Appearance (Dark / Light / System, following the system live; text size; row density),
