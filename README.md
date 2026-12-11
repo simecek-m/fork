@@ -1,0 +1,94 @@
+# Fork
+
+A **read-only** Git repository viewer for Windows and macOS, built from the "Fork / UI" design
+(Soft style, dark theme by default). It shows branches, tags and history and never changes the
+repository: no checkout, fetch, push or index writes.
+
+## Technology
+
+| Layer | Solution |
+|---|---|
+| Shared core | Rust crate [`crates/fork-core`](crates/fork-core) on top of **libgit2** (`git2`, vendored, no network features) |
+| Native layer | [Tauri 2](https://tauri.app): windows, system menu (macOS), folder picker, clipboard, folder drag and drop |
+| UI | Preact + TypeScript (Vite), one set of screens for both platforms |
+| Style | Soft style tokens in [`src/tokens.ts`](src/tokens.ts), a single source for both platforms and both themes |
+
+The application window is native: on Windows a system title bar with buttons on the right (WebView2),
+on macOS a hidden title bar with the traffic lights at the top of the left panel (WKWebView).
+
+## Structure
+
+```
+crates/fork-core/      shared core (repo, refs, paged history, graph, ahead/behind, detail)
+  src/graph.rs         incremental graph lane layout
+  tests/sample_repo.rs tests against the sample repository from the design
+src-tauri/             native layer: commands, background threads, windows, macOS menu, settings
+src/                   UI: welcome screen, main window, commit detail, settings
+  i18n/                strings (Czech by default, English)
+scripts/sample-repo.sh sample web-shop repository from the design
+```
+
+## Building
+
+Requirements: Rust (stable), Node.js 22+, on Windows also Visual Studio Build Tools (C++) and WebView2
+(included in Windows 10/11), on macOS the Xcode Command Line Tools.
+
+```bash
+npm ci
+npm run tauri dev        # development with live reload
+npm run tauri build      # installers: Windows .msi + .exe, macOS .app + .dmg
+cargo test -p fork-core  # core tests
+```
+
+GitHub Actions also builds installers for both platforms ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
+macOS as a universal binary (Apple Silicon + Intel). Signing and notarization are not set up yet.
+
+Sample repository from the design: `scripts/sample-repo.sh /path/web-shop`.
+
+## How the design is implemented
+
+**Main window**: three columns: branches and tags | History card with the graph | commits of the selected branch.
+Column widths can be dragged and are saved per repository (together with the selected branch).
+The repository switcher is a card at the top of the left panel (recent repositories, Open another folder…,
+Close repository) and works with the keyboard too. Reload shows the time of the last load, with the full
+text in a tooltip.
+
+**Graph**: 40 px rows (32 px in compact density), one lane = one branch, colors by kind
+(main blue, dev pink, feature green, fix orange, others cyclically); main and dev have fixed lanes
+on the left. It is computed incrementally page by page, so it also works for large histories.
+
+**Loading**: everything runs in the background and the UI never freezes. Refs come first (the left panel is
+usable right away), then history in pages (2,000 by default, more when scrolling near the end). Uncommitted
+changes, ahead/behind, commit counts and the total count are computed in a separate thread. The
+"Loading repository history…" overlay covers only the graph and the list and can be cancelled. Switching
+the branch or repository cancels any running load.
+
+**Commit detail**: a modal dialog centered in the window on both platforms: full message, full ID
+with copy, author and e-mail, author and commit dates (when they differ), clickable parents, branches and
+tags containing the commit, changed files with +/−. Esc closes it, arrow keys move to adjacent commits.
+
+**Welcome screen**: Choose folder… (native dialog), folder drag and drop, recent repositories (max. 10).
+The repository is found from a subfolder too (`.git` as a folder or a file). Errors (not a repository, no
+permission, bare repository, corrupted repository) are shown inline above the drop zone. A missing folder in
+the recent list is greyed out with a Remove button.
+
+**Settings**: a separate non-modal 820×600 window, single instance, changes apply immediately.
+Windows: navigation on the left. macOS: tabs with icons at the top, the window height follows the content.
+Appearance (Dark / Light / System, following the system live; text size; row density),
+General (language, date format, page size, on startup, clearing recent repositories with Undo),
+About (version, copying version info including OS and git, third-party licenses).
+Stored in `%APPDATA%\cz.fork.app\config.json` or `~/Library/Application Support/cz.fork.app/config.json`.
+
+**Shortcuts**: Windows: Ctrl+O, F5 (also Ctrl+R), Ctrl+W, Ctrl+,. macOS: ⌘O, ⌘R, ⌘W, ⌘, from the system menu
+(Fork, File with Recent, Edit, View, Window, Help).
+
+**Accessibility**: the whole window can be operated with the keyboard (lists with arrow keys, Enter opens
+the detail), graph rows have a screen reader label ("Commit … on branch …").
+
+## Not implemented yet (marked "later" / "optional" in the design)
+
+- file diffs in the commit detail (only the file list and line counts),
+- watching `.git` with a file watcher (reload with the Reload button),
+- on-disk graph cache,
+- inspector on the right as a non-modal alternative to the detail,
+- installer signing and notarization.
