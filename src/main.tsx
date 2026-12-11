@@ -1,0 +1,129 @@
+// Main window: the welcome screen or an open repository. One window = one repository.
+import './platform';
+import './styles.css';
+import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { render } from 'preact';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { api, isOpenError, type OpenError, type Opened } from './api';
+import { initAppearance, useConfig } from './appearance';
+import { t } from './i18n';
+import { isMac, mod } from './platform';
+import { RepoView } from './views/RepoView';
+import { Welcome } from './views/Welcome';
+
+function App({ startPath }: { startPath: string | null }) {
+  const cfg = useConfig();
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const [error, setError] = useState<OpenError | null>(null);
+  const [busy, setBusy] = useState(startPath !== null);
+  const [recentVersion, setRecentVersion] = useState(0);
+  const openedRef = useRef<Opened | null>(null);
+  openedRef.current = opened;
+
+  const openPath = useCallback(async (path: string) => {
+    setError(null); // the error disappears on the next attempt
+    setBusy(true);
+    try {
+      const o = await api.openRepo(path);
+      setOpened(o);
+    } catch (e) {
+      if (isOpenError(e)) {
+        setError(e);
+        // A failed open shows the error on the welcome screen.
+        if (openedRef.current) {
+          await api.closeRepo();
+          setOpened(null);
+        }
+      } else {
+        setError({ kind: 'other', path: [path, String(e)] });
+      }
+      setRecentVersion((v) => v + 1);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const pick = useCallback(async () => {
+    const dir = await openDialog({ directory: true, multiple: false, title: t('welcome.choose') });
+    if (typeof dir === 'string') openPath(dir);
+  }, [openPath]);
+
+  const closeRepo = useCallback(async () => {
+    await api.closeRepo();
+    setOpened(null);
+    setError(null);
+    setRecentVersion((v) => v + 1);
+  }, []);
+
+  const reload = useCallback(() => {
+    const o = openedRef.current;
+    if (o) openPath(o.refs.root);
+  }, [openPath]);
+
+  // Startup: the last repository, or the welcome screen.
+  useEffect(() => {
+    if (startPath) openPath(startPath).finally(() => setBusy(false));
+    getCurrentWindow().show();
+  }, []);
+
+  // Shortcuts: Ctrl / ⌘ + O, W, R (F5), comma. On macOS the system menu handles them too.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('.overlay')) return; // the dialog handles its own keys
+      const k = e.key.toLowerCase();
+      if (mod(e) && k === 'o') { e.preventDefault(); pick(); }
+      else if (mod(e) && k === 'w' && openedRef.current) { e.preventDefault(); closeRepo(); }
+      else if ((mod(e) && k === 'r') || (!isMac && e.key === 'F5')) { e.preventDefault(); reload(); }
+      else if (mod(e) && e.key === ',') { e.preventDefault(); api.openSettings(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pick, closeRepo, reload]);
+
+  // System menu on macOS.
+  useEffect(() => {
+    const un = listen<string>('menu', (e) => {
+      const id = e.payload;
+      if (id === 'open') pick();
+      else if (id === 'close') {
+        if (openedRef.current) closeRepo();
+        else getCurrentWindow().close();
+      } else if (id === 'reload') reload();
+      else if (id.startsWith('recent:')) {
+        const i = Number(id.slice(7));
+        const r = cfg?.recent[i];
+        if (r) openPath(r.path);
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [pick, closeRepo, reload, openPath, cfg]);
+
+  // Suppress the browser context menu (the app should feel native).
+  useEffect(() => {
+    const f = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest('.selectable')) e.preventDefault();
+    };
+    window.addEventListener('contextmenu', f);
+    return () => window.removeEventListener('contextmenu', f);
+  }, []);
+
+  if (!cfg) return null;
+  if (opened) {
+    return <RepoView key={opened.generation} opened={opened} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} />;
+  }
+  if (busy && startPath && !error) return <div style={{ height: '100%', background: 'var(--ground)' }} />;
+  return <Welcome error={error} busy={busy} onOpen={openPath} onPick={pick} recentVersion={recentVersion} />;
+}
+
+initAppearance().then(async (cfg) => {
+  let startPath: string | null = null;
+  if (cfg.onStartup === 'last' && cfg.recent.length) {
+    const recent = await api.listRecent();
+    startPath = recent.find((r) => r.exists)?.path ?? null;
+  }
+  render(<App startPath={startPath} />, document.getElementById('app')!);
+});
