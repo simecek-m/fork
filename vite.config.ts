@@ -15,7 +15,6 @@ export default defineConfig({
       input: {
         main: 'index.html',
         settings: 'settings.html',
-        branch: 'branch.html',
       },
     },
   },

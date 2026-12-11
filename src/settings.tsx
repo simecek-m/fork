@@ -80,10 +80,6 @@ function Appearance({ cfg, set }: { cfg: Config; set: (p: Partial<Config>) => vo
         <Select label={t('settings.density')} value={cfg.density} onChange={(v) => set({ density: v })}
           options={(['compact', 'regular'] as const).map((v) => ({ value: v, label: t(`settings.density.${v}` as 'settings.density.compact') }))} />
       </Row>
-      <Row label={t('settings.detailMode')} desc={t('settings.detailMode.desc')}>
-        <Select label={t('settings.detailMode')} value={cfg.detailMode ?? 'dialog'} onChange={(v) => set({ detailMode: v })}
-          options={(['dialog', 'inspector'] as const).map((v) => ({ value: v, label: t(`settings.detailMode.${v}` as 'settings.detailMode.dialog') }))} />
-      </Row>
     </>
   );
 }

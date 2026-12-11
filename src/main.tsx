@@ -107,17 +107,6 @@ function App({ startPath }: { startPath: string | null }) {
     };
   }, [reload]);
 
-  // A commit picked in a branch window opens here (the window is already focused).
-  useEffect(() => {
-    const un = listen<string>('show-commit', (e) => {
-      if (paletteRef.current) closePalette();
-      control.current?.openCommit(e.payload);
-    });
-    return () => {
-      un.then((f) => f());
-    };
-  }, [closePalette]);
-
   // Startup: the last repository, or the welcome screen.
   useEffect(() => {
     if (startPath) openPath(startPath).finally(() => setBusy(false));
@@ -133,13 +122,6 @@ function App({ startPath }: { startPath: string | null }) {
       if (mod(e) && e.shiftKey && k === 'c' && control.current && openedRef.current) {
         const id = control.current.current();
         if (id) { e.preventDefault(); copyId(id); }
-        return;
-      }
-      if (document.querySelector('.overlay')) return; // the dialog handles its own keys
-      // Alt+Enter / ⌥↵: commits of the checked-out branch in their own window (a focused branch handles its own).
-      if (e.altKey && e.key === 'Enter' && !mod(e) && control.current && openedRef.current) {
-        const b = control.current.branchTarget();
-        if (b) { e.preventDefault(); control.current.openBranchWindow(b); }
         return;
       }
       if (mod(e) && k === 'o') { e.preventDefault(); pick(); }
@@ -204,7 +186,13 @@ function App({ startPath }: { startPath: string | null }) {
     </>
   );
   if (opened) {
-    return <>{overlays}<RepoView control={control} onPalette={openPalette} onCopy={copyText} key={opened.generation} opened={opened} restore={restore} snapshot={snapshot} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} /></>;
+    // .vc: the flat tokens of the main window (variant C) for the view and its overlays.
+    return (
+      <div class="vc">
+        {overlays}
+        <RepoView control={control} onPalette={openPalette} onCopy={copyText} key={opened.generation} opened={opened} restore={restore} snapshot={snapshot} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} />
+      </div>
+    );
   }
   if (busy && startPath && !error) return <div style={{ height: '100%', background: 'var(--ground)' }} />;
   return <>{overlays}<Welcome error={error} busy={busy} onOpen={openPath} onPick={pick} recentVersion={recentVersion} /></>;

@@ -16,13 +16,17 @@ export interface RepoControl {
   tags: Tag[];
   rows: () => GraphRow[];
   done: () => boolean;
-  /** The commit the user is on: open detail, else the focused row. */
+  /** The selected commit (shown in the detail panel). */
   current: () => string | null;
-  /** The branch the branch commands act on: the checked-out one (there is no branch selection). */
+  /** The branch the branch commands act on: the focused one, else the checked-out one. */
   branchTarget: () => string | null;
-  selectBranch: (name: string) => void;
-  openBranchWindow: (name: string) => void;
+  /** The focused branch, if any. */
+  focused: () => string | null;
+  focusBranch: (name: string) => void;
+  clearFocus: () => void;
+  moveToTip: (name: string) => void;
   copyBranch: (name: string) => void;
+  /** Selects a commit (detail panel) and scrolls the graph to it. */
   openCommit: (id: string) => void;
   goHead: () => void;
   openSwitcher: () => void;
@@ -80,8 +84,9 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
       case 'goBranch': return !!ctl && ctl.branches.length > 0;
       case 'goTag': return !!ctl && ctl.tags.length > 0;
       case 'goHead': case 'findCommit': case 'switch': case 'close': case 'reload': return !!ctl;
-      case 'openDetail': case 'copyId': return !!ctl && !!current;
-      case 'branchWindow': case 'branchTip': case 'copyBranch': return !!ctl && !!branch;
+      case 'copyId': return !!ctl && !!current;
+      case 'clearFocus': return !!ctl && !!ctl.focused();
+      case 'branchTip': case 'copyBranch': return !!ctl && !!branch;
       case 'themeDark': return cfg.theme !== 'dark';
       case 'themeLight': return cfg.theme !== 'light';
       case 'themeSystem': return cfg.theme !== 'system';
@@ -102,10 +107,9 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
     onClose();
     switch (id) {
       case 'goHead': ctl?.goHead(); break;
-      case 'branchWindow': if (branch) ctl?.openBranchWindow(branch); break;
-      case 'branchTip': if (branch) ctl?.selectBranch(branch); break;
+      case 'clearFocus': ctl?.clearFocus(); break;
+      case 'branchTip': if (branch) ctl?.moveToTip(branch); break;
       case 'copyBranch': if (branch) ctl?.copyBranch(branch); break;
-      case 'openDetail': if (current) ctl?.openCommit(current); break;
       case 'copyId': if (current) actions.copyId(current); break;
       case 'open': actions.pick(); break;
       case 'switch': ctl?.openSwitcher(); break;
@@ -123,7 +127,7 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
   const commandItem = (id: CommandId, hits: number[] = []): Item => {
     const c = COMMANDS.find((x) => x.id === id)!;
     // Branch commands name the branch they act on.
-    const right = c.group === 'branch' && branch ? branch : undefined;
+    const right = c.group === 'branch' && branch ? (id === 'clearFocus' ? ctl?.focused() ?? undefined : branch) : undefined;
     return { key: 'c:' + id, kind: 'command', title: commandTitle(c), hits, right, keys: commandKeys(id).slice(0, 1), run: () => runCommand(id) };
   };
 
@@ -176,7 +180,7 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
         .slice(0, limitB)
         .map(({ b, m }): Item => ({
           key: 'b:' + b.name, kind: 'branch', title: b.name, hits: m!.hits, color: b.color,
-          right: b.isHead ? 'HEAD' : undefined, run: () => { onClose(); ctl.selectBranch(b.name); },
+          right: b.isHead ? 'HEAD' : undefined, run: () => { onClose(); ctl.focusBranch(b.name); },
         }));
       if (branches.length) out.push({ id: 'branches', label: t('palette.group.branches'), items: branches });
       const tags = ctl.tags

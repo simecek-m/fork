@@ -41,7 +41,7 @@ const dark = {
   well: 'rgba(255,255,255,.045)',
   track: 'rgba(255,255,255,.10)',
   pick: 'rgba(255,255,255,.07)',
-  /** Sidebar row of the checked-out branch, behind a 6 px bar in its lane colour. */
+  /** Sidebar row of the checked-out branch, behind a 6 px bar in its lane colour (also in variant C). */
   headRow: 'rgba(255,255,255,.07)',
   hover: 'rgba(150,140,185,.09)',
   hoverStrong: 'rgba(150,140,185,.12)',
@@ -103,6 +103,29 @@ const light: typeof dark = {
   scrollbar: 'rgba(127,127,127,.35)',
 };
 
+/**
+ * Main window (variant C): flat panels separated by hairlines. Applied under `.vc`, so the
+ * welcome screen and Settings keep the tokens above. `bg` = sidebar and detail panel,
+ * `hist` = history, `line` = hairlines between and inside the panels.
+ */
+const flat: Record<ThemeName, Record<string, string>> = {
+  dark: {
+    bg: '#19181E', hist: '#1F1D25', menu: '#2A2731', text: '#F1EFF5', muted: '#A9A4B5', line: 'rgba(255,255,255,.08)',
+    border: '#383541', accent: '#A78BFA', sel: '#342E4A', pick: 'rgba(255,255,255,.08)', well: 'rgba(255,255,255,.05)',
+    track: 'rgba(255,255,255,.10)', iconBg: '#33295A', add: '#86EFAC', del: '#FDA4AF', sideSel: '#33295A', sideSelFg: '#D9CCFF',
+    overlay: 'rgba(10,8,16,.55)',
+    // the old names, so shared components (menus, graph dots) follow the flat panels
+    ground: '#19181E', panel: '#1F1D25',
+  },
+  light: {
+    bg: '#F3F1F8', hist: '#FFFFFF', menu: '#FFFFFF', text: '#1C1A22', muted: '#5E5A6B', line: 'rgba(28,26,34,.10)',
+    border: '#DCD7E8', accent: '#6D4AE0', sel: '#EEE8FD', pick: 'rgba(28,26,34,.07)', well: 'rgba(28,26,34,.045)',
+    track: 'rgba(28,26,34,.09)', iconBg: '#EAE3FD', add: '#15803D', del: '#BE123C', sideSel: '#E2D9FC', sideSelFg: '#4B2FB5',
+    overlay: 'rgba(28,26,34,.3)',
+    ground: '#F3F1F8', panel: '#FFFFFF',
+  },
+};
+
 /** Graph lane colors: 0 main (blue), 1 dev (pink), 2 feature (green), 3 fix (orange), 4–7 others, cycling. */
 const lanes: Record<ThemeName, { line: string; fg: string; halo: string }[]> = {
   dark: [
@@ -145,7 +168,8 @@ export function tokenCss(): string {
     const t = name === 'dark' ? dark : light;
     const vars = Object.entries(t).map(([k, v]) => `--${kebab(k)}:${v};`);
     lanes[name].forEach((l, i) => vars.push(`--lane-${i}:${l.line};--lane-${i}-fg:${l.fg};--lane-${i}-halo:${l.halo};`));
-    return `:root[data-theme="${name}"]{color-scheme:${name};${vars.join('')}}`;
+    const flatVars = Object.entries(flat[name]).map(([k, v]) => `--${kebab(k)}:${v};`).join('');
+    return `:root[data-theme="${name}"]{color-scheme:${name};${vars.join('')}}:root[data-theme="${name}"] .vc{${flatVars}}`;
   };
   const shared = [
     `--r-control:${radius.control}`,
@@ -156,7 +180,9 @@ export function tokenCss(): string {
     `--font-head:${fonts.head}`,
     `--font-mono:${fonts.mono}`,
   ].join(';');
-  return `:root{${shared}}` + block('dark') + block('light');
+  // Variant C: smaller radii in the main window.
+  const flatShared = '.vc{--r-control:7px;--r-menu:8px;--r-card:8px}';
+  return `:root{${shared}}` + flatShared + block('dark') + block('light');
 }
 
 export const laneVar = (i: number) => `var(--lane-${((i % LANE_COUNT) + LANE_COUNT) % LANE_COUNT})`;

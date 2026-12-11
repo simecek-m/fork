@@ -1,32 +1,37 @@
-// Main window: branches and tags | history graph (Message, Author, ID, Date).
+// Main window (variant C): one window, three flat parts side by side –
+// sidebar | history graph | detail panel. The top row of the parts is the title bar.
 import { listen } from '@tauri-apps/api/event';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
-  api, type Branch, type BranchRelation, type GraphRow, type HistoryPage, type InfoEvent, type Opened, type RecentEntry,
+  api, type Branch, type BranchInfo, type BranchRelation, type GraphRow, type HistoryPage, type InfoEvent, type Opened, type RecentEntry,
 } from '../api';
 import { useConfig } from '../appearance';
-import { key } from '../commands';
-import { IconCheck, IconChevron, IconClose, IconCopy, IconFolder, IconFolderPlus, IconReload, IconSearch, IconSliders, IconTag, IconTarget, IconWindow } from '../components/icons';
-import { dateLong, dateShort, loadedAgo } from '../format';
+import { IconCheck, IconClose, IconCmdKey, IconCopy, IconFolder, IconFolderPlus, IconReload, IconSliders, IconTag, IconTarget, IconWorking } from '../components/icons';
+import { dateLong, loadedAgo, when } from '../format';
 import { count, num, t } from '../i18n';
-import { isMac, shortcuts } from '../platform';
+import { isMac, isWin, shortcuts } from '../platform';
 import { laneHalo, laneVar } from '../tokens';
-import { CommitDialog } from './CommitDialog';
 import type { RepoControl } from './CommandPalette';
+import { BranchName, DetailPanel, type Sel } from './DetailPanel';
 import { GraphCell, RefChip, graphWidth, laneX } from './graph';
 import { useRowHeight, useVirtual } from './virtual';
+import { WindowControls } from './WindowControls';
 
-const SIDE_DEFAULT = 248;
-/** Default widths of the Author, ID and Date columns. */
-const COLS_DEFAULT = { author: 140, id: 84, date: 124 };
+const SIDE_DEFAULT = 256;
+/** Default widths of the Author, ID and When columns. */
+const COLS_DEFAULT = { author: 140, id: 76, when: 112 };
 const COL_MIN = 56;
 const COL_MAX = 360;
+const PANEL_W = 372;
+/** Below this window width the detail panel hides and opens over the graph. */
+const NARROW = 1150;
 
-/** What a reload keeps: the commit at the top of the graph and the open detail. */
+/** What a reload keeps: the commit at the top of the graph, the selection and the focus. */
 export interface ViewState {
   topId: string | null;
   topOffset: number;
-  detail: { id: string } | null;
+  sel: Sel;
+  focus: string | null;
 }
 
 interface Props {
@@ -46,12 +51,23 @@ interface Props {
   onReload: () => void;
 }
 
-type Col = 'author' | 'id' | 'date';
+type Col = 'author' | 'id' | 'when';
+
+function useNarrow() {
+  const [narrow, setNarrow] = useState(window.innerWidth < NARROW);
+  useEffect(() => {
+    const f = () => setNarrow(window.innerWidth < NARROW);
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  return narrow;
+}
 
 export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy, onOpenPath, onPick, onClose, onReload }: Props) {
   const { refs, generation } = opened;
   const cfg = useConfig();
   const rowH = useRowHeight();
+  const narrow = useNarrow();
 
   // ------------------------------------------------------------ history
   const rowsRef = useRef<GraphRow[]>([]);
@@ -66,10 +82,9 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   const [total, setTotal] = useState<number | null>(null);
   const [dirty, setDirty] = useState<number | null>(null);
   const [relations, setRelations] = useState(new Map<string, BranchRelation>());
-  const [counts, setCounts] = useState(new Map<string, number>());
   const [loadedAt] = useState(Date.now());
   const [, setTick] = useState(0);
-  const pendingTarget = useRef<string | null>(null);
+  const pendingTarget = useRef<{ id: string; select: boolean } | null>(null);
 
   const colorOf = useCallback((lane: number) => laneColors.current.get(lane) ?? 4 + (lane % 4), []);
 
@@ -106,7 +121,6 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
         if (p.kind === 'dirty') setDirty(p.count);
         else if (p.kind === 'total') setTotal(p.count);
         else if (p.kind === 'relations') setRelations(new Map(p.relations.map((r) => [r.name, r])));
-        else if (p.kind === 'count') setCounts((m) => new Map(m).set(p.name, p.count));
       }),
     ];
     // Start loading only once the listeners are ready (otherwise the first page could be missed).
@@ -125,68 +139,114 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
     api.loadMore(generation);
   }, [done, loadingMore, generation]);
 
-  // ------------------------------------------------------------ HEAD
-  // There is no branch selection: the sidebar highlights only the checked-out branch.
+  // ------------------------------------------------------------ HEAD and the working copy
   const headTarget = refs.head.target;
   const headBranch = refs.branches.find((b) => b.isHead) ?? null;
+  const headName = refs.head.kind === 'branch' ? refs.head.name : t('wc.detached');
+  // The working copy is the first node of the graph (when there is a HEAD commit).
+  const off = headTarget ? 1 : 0;
 
   // ------------------------------------------------------------ column widths (saved per repository)
   const [sideW, setSideW] = useState(opened.prefs.sideWidth ?? SIDE_DEFAULT);
   const [cols, setCols] = useState<Record<Col, number>>({
     author: opened.prefs.authorWidth ?? COLS_DEFAULT.author,
     id: opened.prefs.idWidth ?? COLS_DEFAULT.id,
-    date: opened.prefs.dateWidth ?? COLS_DEFAULT.date,
+    when: opened.prefs.dateWidth ?? COLS_DEFAULT.when,
   });
   const savePrefs = useRef<number>();
   useEffect(() => {
     clearTimeout(savePrefs.current);
     savePrefs.current = window.setTimeout(
-      () => api.setRepoPrefs(refs.root, { sideWidth: sideW, authorWidth: cols.author, idWidth: cols.id, dateWidth: cols.date }),
+      () => api.setRepoPrefs(refs.root, { sideWidth: sideW, authorWidth: cols.author, idWidth: cols.id, dateWidth: cols.when }),
       400,
     );
   }, [sideW, cols]);
 
-  // ------------------------------------------------------------ focus, detail
-  // Uncommitted changes take the first row of the graph; commits follow.
-  const off = dirty ? 1 : 0;
-  const [focusGraph, setFocusGraph] = useState<number>(-1);
-  const [detail, setDetail] = useState<{ id: string } | null>(restore?.detail ?? null);
+  // ------------------------------------------------------------ selection and branch focus (nothing is persisted)
+  const [sel, setSel] = useState<Sel>(restore?.sel ?? null);
+  const [focus, setFocus] = useState<string | null>(restore?.focus && refs.branches.some((b) => b.name === restore.focus) ? restore.focus : null);
+  const [focusInfo, setFocusInfo] = useState<BranchInfo | null>(null);
+  useEffect(() => {
+    setFocusInfo(null);
+    if (!focus) return;
+    let live = true;
+    api.branchInfo(focus).then((i) => live && setFocusInfo(i)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [focus]);
+  const focusTip = focus ? refs.branches.find((b) => b.name === focus)?.tip ?? null : null;
+  // Commits the focused branch reaches: rows come newest first (topological), so one pass is enough.
+  const reach = useMemo(() => {
+    const s = new Set<string>();
+    if (!focusTip) return s;
+    s.add(focusTip);
+    for (const r of rows) if (s.has(r.id)) for (const p of r.parents) s.add(p);
+    return s;
+  }, [focusTip, rows.length]);
+  const own = useMemo(() => new Set(focusInfo?.name === focus ? focusInfo?.uniqueIds ?? [] : []), [focusInfo, focus]);
+  const forkPoint = focusInfo?.name === focus && focusInfo?.base ? focusInfo.forkPoint : null;
+
   const graphRef = useRef<HTMLDivElement>(null);
   const gv = useVirtual(graphRef, rows.length + off, rowH, 10);
-  const scrollToRow = useCallback((i: number, center = false) => gv.scrollTo(i + off, center), [gv.scrollTo, off]);
 
   // Load the next page at the end of the history.
   useEffect(() => {
     if (firstDone && !done && gv.last >= rows.length + off - 20) requestMore();
   }, [gv.last, rows.length, firstDone, done]);
 
-  /** Scrolls the graph to a commit; loads more pages if it isn't loaded yet. */
+  /** Graph position of the selection: 0 is the working copy (when shown), then the commits. */
+  const selPos = sel?.kind === 'wc' && off ? 0 : sel?.kind === 'commit' ? (indexById.current.get(sel.id) ?? -1 - off) + off : -1;
+
+  const selectPos = (p: number) => {
+    const n = rows.length + off;
+    if (!n) return;
+    p = Math.max(0, Math.min(n - 1, p));
+    if (off && p === 0) setSel({ kind: 'wc' });
+    else setSel({ kind: 'commit', id: rows[p - off].id });
+    if (p === 0 && graphRef.current) graphRef.current.scrollTop = 0;
+    else gv.scrollTo(p);
+    if (p >= n - 5) requestMore();
+  };
+
+  /** Scrolls the graph to a commit (and selects it); loads more pages if it isn't loaded yet. */
   const revealInGraph = useCallback(
-    (id: string) => {
+    (id: string, select: boolean) => {
       const i = indexById.current.get(id);
       if (i !== undefined) {
         pendingTarget.current = null;
-        setFocusGraph(i);
-        scrollToRow(i, true);
-      } else if (!done) {
-        pendingTarget.current = id;
-        requestMore();
+        if (select) setSel({ kind: 'commit', id });
+        gv.scrollTo(i + off, true);
+      } else {
+        if (select) setSel({ kind: 'commit', id });
+        if (!done) {
+          pendingTarget.current = { id, select };
+          requestMore();
+        }
       }
     },
-    [scrollToRow, done, requestMore],
+    [gv.scrollTo, off, done, requestMore],
   );
   useEffect(() => {
-    if (pendingTarget.current) revealInGraph(pendingTarget.current);
+    const p = pendingTarget.current;
+    if (p) revealInGraph(p.id, p.select);
   }, [rows.length]);
 
-
-  // The dirty row arrives after the first rows: keep the same commits in view.
-  const prevOff = useRef(off);
-  useLayoutEffect(() => {
-    const el = graphRef.current;
-    if (el && prevOff.current !== off && el.scrollTop > 0) el.scrollTop += (off - prevOff.current) * rowH;
-    prevOff.current = off;
-  }, [off]);
+  const focusBranch = (name: string, toggle: boolean) => {
+    if (toggle && focus === name) {
+      clearFocus();
+      return;
+    }
+    setFocus(name);
+    setSel({ kind: 'branch', name });
+    const b = refs.branches.find((x) => x.name === name);
+    const i = b ? indexById.current.get(b.tip) : undefined;
+    if (i !== undefined) gv.scrollTo(i + off);
+  };
+  const clearFocus = () => {
+    if (focus && sel?.kind === 'branch' && sel.name === focus) setSel(null);
+    setFocus(null);
+  };
 
   // After a reload, scroll back to the commit that was at the top.
   const initialReveal = useRef(false);
@@ -194,54 +254,28 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
     if (firstDone && !initialReveal.current) {
       initialReveal.current = true;
       const keep = restore?.topId ? indexById.current.get(restore.topId) : undefined;
-      if (keep !== undefined && graphRef.current) {
-        graphRef.current.scrollTop = (keep + off) * rowH + (restore?.topOffset ?? 0);
-        if (restore?.detail) setFocusGraph(indexById.current.get(restore.detail.id) ?? -1);
-      }
+      if (keep !== undefined && graphRef.current) graphRef.current.scrollTop = (keep + off) * rowH + (restore?.topOffset ?? 0);
     }
   }, [firstDone]);
-
-  const openDetail = (id: string) => {
-    setRepoMenu(false);
-    setDetail({ id });
-  };
-
-  const stepDetail = (delta: number) => {
-    if (!detail) return;
-    const i = indexById.current.get(detail.id) ?? -1;
-    const n = i + delta;
-    if (i >= 0 && n >= 0 && n < rows.length) {
-      setDetail({ id: rows[n].id });
-      setFocusGraph(n);
-      scrollToRow(n);
-      if (n >= rows.length - 5) requestMore();
-    }
-  };
 
   if (snapshot) {
     snapshot.current = () => {
       const el = graphRef.current;
       const top = el ? el.scrollTop : 0;
-      return {
-        topId: rows[Math.floor(top / rowH) - off]?.id ?? null,
-        topOffset: top % rowH,
-        detail,
-      };
+      return { topId: rows[Math.floor(top / rowH) - off]?.id ?? null, topOffset: top % rowH, sel, focus };
     };
   }
 
   // ------------------------------------------------------------ repository menu, branch context menu
   const [repoMenu, setRepoMenu] = useState(false);
   const [branchMenu, setBranchMenu] = useState<{ name: string; x: number; y: number } | null>(null);
-  const openBranchWindow = (name: string) => {
-    api.openBranchWindow(name).catch(() => {});
-  };
   const moveToTip = (name: string) => {
     const b = refs.branches.find((x) => x.name === name);
-    if (b) revealInGraph(b.tip);
+    if (b) revealInGraph(b.tip, false);
     graphRef.current?.focus();
   };
   const copyBranch = (name: string) => onCopy(name, t('toast.branchCopied'));
+  const copyId = (id: string) => onCopy(id, t('toast.copied'));
 
   if (control) {
     control.current = {
@@ -249,19 +283,21 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
       tags: refs.tags,
       rows: () => rowsRef.current,
       done: () => done,
-      current: () => detail?.id ?? (focusGraph >= 0 ? rows[focusGraph]?.id : null) ?? null,
-      branchTarget: () => headBranch?.name ?? null,
-      selectBranch: (name) => moveToTip(name),
+      current: () => (sel?.kind === 'commit' ? sel.id : null),
+      branchTarget: () => focus ?? headBranch?.name ?? null,
+      focused: () => focus,
+      focusBranch: (name) => focusBranch(name, false),
+      clearFocus,
+      moveToTip,
       openCommit: (id) => {
-        openDetail(id);
-        revealInGraph(id);
+        setRepoMenu(false);
+        revealInGraph(id, true);
       },
       goHead: () => {
-        if (headTarget) revealInGraph(headTarget);
+        if (headTarget) revealInGraph(headTarget, true);
         graphRef.current?.focus();
       },
       openSwitcher: () => setRepoMenu(true),
-      openBranchWindow,
       copyBranch,
     };
   }
@@ -270,7 +306,53 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
     if (repoMenu) api.listRecent().then(setRecent);
   }, [repoMenu]);
 
-  // ------------------------------------------------------------ derived texts
+  // ------------------------------------------------------------ keyboard
+  const overlayOpen = narrow && (sel?.kind === 'commit' || sel?.kind === 'wc');
+  const keyGraph = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      if (overlayOpen) setSel(null);
+      else if (focus) clearFocus();
+      else return;
+      e.preventDefault();
+      return;
+    }
+    const n = rows.length + off;
+    if (!n) return;
+    const page = Math.max(1, Math.floor(gv.height / rowH) - 1);
+    let p = selPos;
+    if (e.key === 'ArrowDown') p = p < 0 ? 0 : p + 1;
+    else if (e.key === 'ArrowUp') p = p < 0 ? 0 : p - 1;
+    else if (e.key === 'PageDown') p = Math.max(0, p) + page;
+    else if (e.key === 'PageUp') p = Math.max(0, p) - page;
+    else if (e.key === 'Home') p = 0;
+    else if (e.key === 'End') p = n - 1;
+    else return;
+    e.preventDefault();
+    selectPos(p);
+  };
+  // Esc anywhere else: close the floating detail, then clear the focus.
+  useEffect(() => {
+    const f = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.palette, .menu')) return;
+      if (overlayOpen) setSel(null);
+      else if (focus) clearFocus();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', f);
+    return () => window.removeEventListener('keydown', f);
+  });
+
+  // Keys on a branch in the sidebar: context menu (Menu key, Shift+F10).
+  const keyBranch = (b: Branch) => (e: KeyboardEvent) => {
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+      e.preventDefault();
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      setBranchMenu({ name: b.name, x: r.left + 24, y: r.bottom - 4 });
+    }
+  };
+
+  // ------------------------------------------------------------ derived values
   const ago = loadedAgo(loadedAt);
   const graphW = useMemo(() => {
     let m = 1;
@@ -278,13 +360,6 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
     return graphWidth(m);
   }, [gv.first, gv.last, rows.length, off]);
 
-  const relText = (b: Branch) => {
-    if (b.kind === 'main') return t('branch.main');
-    const r = relations.get(b.name);
-    if (!r) return '';
-    if (!r.base) return t('branch.unknown');
-    return r.ahead ? t('branch.rel', { base: r.base, ahead: num(r.ahead), behind: num(r.behind) }) : t('branch.merged', { base: r.base });
-  };
   const relTip = (b: Branch) => {
     const r = relations.get(b.name);
     if (!r || !r.base) return b.name;
@@ -295,6 +370,20 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   const loadingOverlay = !firstDone && showOverlay;
   const progressTotal = total ? Math.min(total, cfg?.pageSize ?? 2000) : null;
   const pct = progressTotal ? Math.min(100, Math.round((progress / progressTotal) * 100)) : null;
+
+  // HEAD lane for the working-copy node and its dashed link: the column of the HEAD commit once it is loaded.
+  const headIndex = headTarget ? indexById.current.get(headTarget) : undefined;
+  const headRow = headIndex !== undefined ? rows[headIndex] : undefined;
+  const headColumn = headRow?.column ?? 0;
+  const headColor = headRow ? colorOf(headRow.lane) : headBranch?.color ?? 0;
+  const changes = dirty === null ? '…' : dirty ? count('plural.change', dirty) : t('wc.clean');
+
+  const synced = firstDone ? t('repo.synced', { ago: ago.short }) : t('ago.loading');
+  const syncedTitle = firstDone ? t('repo.syncedAt', { time: dateLong(Math.floor(loadedAt / 1000)) }) : t('agoLong.loading');
+  const colorOfCommit = (id: string) => {
+    const i = indexById.current.get(id);
+    return i !== undefined ? colorOf(rows[i].lane) : headBranch?.color ?? 0;
+  };
 
   // ------------------------------------------------------------ splitter and column resizing
   const dragWidth = (get: () => number, set: (w: number) => void, sign: 1 | -1, min: number, max: number) => (e: PointerEvent) => {
@@ -327,82 +416,39 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
       }} />
   );
 
-  const inspector = cfg?.detailMode === 'inspector';
-  const detailView = detail && (
-    <CommitDialog id={detail.id} mode={inspector ? 'inspector' : 'dialog'} colorOf={(id) => {
-      const i = indexById.current.get(id);
-      return i !== undefined ? colorOf(rows[i].lane) : headBranch?.color ?? 0;
-    }}
-      branchColor={(name) => refs.branches.find((b) => b.name === name)?.color ?? 0}
-      onClose={() => {
-        setDetail(null);
-        graphRef.current?.focus();
-      }}
-      onOpen={(id) => { setDetail({ id }); revealInGraph(id); }}
-      onStep={stepDetail} />
+  const n = rows.length + off;
+  const panel = (overlay: boolean) => (
+    <DetailPanel sel={sel} refs={refs} overlay={overlay} underControls={isWin} branchInfo={focusInfo} relations={relations}
+      dirty={dirty} total={total} colorOfCommit={colorOfCommit}
+      canStep={{ prev: selPos > 0, next: selPos >= 0 && (selPos < n - 1 || !done) }}
+      onStep={(d) => selPos >= 0 && selectPos(selPos + d)}
+      onSelectCommit={(id) => revealInGraph(id, true)}
+      onCopyId={copyId}
+      onClose={() => { setSel(null); graphRef.current?.focus(); }} />
   );
-
-  // ------------------------------------------------------------ keyboard navigation in the graph
-  const keyGraph = (e: KeyboardEvent) => {
-    if (!rows.length) return;
-    let i = focusGraph < 0 ? 0 : focusGraph;
-    const page = Math.max(1, Math.floor(gv.height / rowH) - 1);
-    if (e.key === 'ArrowDown') i++;
-    else if (e.key === 'ArrowUp') i--;
-    else if (e.key === 'PageDown') i += page;
-    else if (e.key === 'PageUp') i -= page;
-    else if (e.key === 'Home') i = 0;
-    else if (e.key === 'End') i = rows.length - 1;
-    else if (e.key === 'Enter' && focusGraph >= 0 && !e.altKey) { openDetail(rows[focusGraph].id); return; }
-    else return;
-    e.preventDefault();
-    i = Math.max(0, Math.min(rows.length - 1, i));
-    setFocusGraph(i);
-    // Home also shows the uncommitted-changes row above the first commit.
-    if (i === 0 && graphRef.current) graphRef.current.scrollTop = 0;
-    else scrollToRow(i);
-    // The inspector follows the focused commit.
-    if (inspector && detail) setDetail({ id: rows[i].id });
-  };
-
-  // Keys on a branch in the sidebar: context menu (Menu key, Shift+F10), new window (Alt+Enter / ⌥↵).
-  const keyBranch = (b: Branch) => (e: KeyboardEvent) => {
-    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-      e.preventDefault();
-      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      setBranchMenu({ name: b.name, x: r.left + 24, y: r.bottom - 4 });
-    } else if (e.altKey && e.key === 'Enter') {
-      e.preventDefault();
-      e.stopPropagation();
-      openBranchWindow(b.name);
-    }
-  };
-
-  // HEAD lane for the uncommitted-changes row: the column of the HEAD commit when it is loaded.
-  const headIndex = headTarget ? indexById.current.get(headTarget) : undefined;
-  const headRow = headIndex !== undefined ? rows[headIndex] : undefined;
-  const headColumn = headRow?.column ?? 0;
-  const headColor = headRow ? colorOf(headRow.lane) : refs.branches.find((b) => b.isHead)?.color ?? 0;
-
-  const refreshed = firstDone ? t('history.refreshed', { ago: ago.short }) : t('ago.loading');
-  const refreshedTitle = firstDone ? t('history.refreshedAt', { time: dateLong(Math.floor(loadedAt / 1000)) }) : t('agoLong.loading');
+  const focusBranchObj = focus ? refs.branches.find((b) => b.name === focus) : null;
 
   return (
-    <div class="main">
+    <div class={'main' + (narrow ? ' narrow' : '')}>
+      {isWin && <WindowControls />}
       <div class="cols">
-        {/* ---------------------------------------------- 1. branches and tags */}
+        {/* ---------------------------------------------- 1. repository, working copy, branches and tags */}
         <nav aria-label={t('side.label')} class="side" style={{ width: `${sideW}px` }}>
-          {isMac && <div class="side-top-mac drag" data-tauri-drag-region />}
-          <div style={{ flex: '0 0 auto', position: 'relative', padding: isMac ? '0 8px 10px' : '8px 8px 10px' }}>
-            <button type="button" class="repo-btn hov" aria-haspopup="menu" aria-expanded={repoMenu} title={t('repo.switch')}
-              onClick={() => setRepoMenu(!repoMenu)}>
-              <span class="repo-icon"><IconFolder size={16} color="var(--accent)" width={1.9} /></span>
-              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-                <span class="head ellipsis" style={{ fontSize: '13.5px', fontWeight: 700 }}>{refs.name}</span>
-                <span class="muted ellipsis" style={{ fontSize: '11px' }}>{refs.root}</span>
-              </span>
-              <IconChevron size={14} color="var(--muted)" />
-            </button>
+          <div class="side-head" data-tauri-drag-region>
+            {isMac && <div class="side-top-mac" data-tauri-drag-region />}
+            <div class="repo-card" title={refs.root}>
+              <button type="button" class="repo-btn" aria-haspopup="menu" aria-expanded={repoMenu} onClick={() => setRepoMenu(!repoMenu)}>
+                <span class="repo-icon"><IconFolder size={15} color="var(--accent)" width={1.9} /></span>
+                <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
+                  <span class="head ellipsis" style={{ fontSize: '13.5px', fontWeight: 700 }}>{refs.name}</span>
+                  <span class="muted ellipsis" style={{ fontSize: '11px' }} title={syncedTitle} role="status">{synced}</span>
+                </span>
+              </button>
+              <button type="button" class="icon-btn flat hov" aria-label={t('repo.reload', { shortcut: shortcuts.reload })}
+                title={t('repo.reload', { shortcut: shortcuts.reload })} onClick={onReload}>
+                <IconReload size={14} />
+              </button>
+            </div>
             {repoMenu && (
               <RepoMenu recent={recent} current={refs.root} onClose={() => setRepoMenu(false)}
                 onOpen={(p) => { setRepoMenu(false); if (p !== refs.root) onOpenPath(p); }}
@@ -410,44 +456,55 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
                 onCloseRepo={() => { setRepoMenu(false); onClose(); }} />
             )}
           </div>
-          <div style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: '0 8px 12px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <div class="section-label" style={{ display: 'flex', alignItems: 'center', height: '36px', padding: '0 10px' }}>{t('side.branches')}</div>
-              {refs.branches.length === 0 && <div class="muted" style={{ padding: '0 10px', fontSize: '12.5px' }}>{t('side.noBranches')}</div>}
-              {refs.branches.map((b) => {
-                const c = counts.get(b.name);
-                // A plain click does nothing (no selection, no checkout); actions are in the context menu.
-                return (
-                  <button type="button" key={b.name} data-branch={b.name} class={'branch' + (b.isHead ? ' head' : ' row-hover') + (branchMenu?.name === b.name ? ' ctx' : '')}
-                    style={b.isHead ? { ['--bar' as string]: laneVar(b.color) } : undefined}
-                    title={relTip(b)} aria-current={b.isHead ? 'true' : undefined} aria-haspopup="menu" aria-keyshortcuts="Shift+F10 Alt+Enter"
-                    onKeyDown={keyBranch(b)}
-                    onContextMenu={(e) => { e.preventDefault(); setBranchMenu({ name: b.name, x: e.clientX, y: e.clientY }); }}>
-                    <span class="dot8" style={{ background: laneVar(b.color), boxShadow: `0 0 0 3px ${laneHalo(b.color)}` }} />
-                    <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1px' }}>
-                      <span class="ellipsis" style={{ fontWeight: 600 }}>{b.name}</span>
-                      <span class="sub ellipsis" style={{ fontSize: '11.5px', minHeight: '1em' }}>{relText(b)}</span>
+          <div class="side-scroll">
+            {off === 1 && (
+              <button type="button" class={'sb-row wc-row row-hover' + (sel?.kind === 'wc' ? ' on' : '')} aria-pressed={sel?.kind === 'wc'}
+                aria-label={t('wc.rowLabel', { branch: headName, changes })} title={t('wc.rowLabel', { branch: headName, changes })}
+                onClick={() => { setSel({ kind: 'wc' }); if (graphRef.current) graphRef.current.scrollTop = 0; }}>
+                <IconWorking size={14} color="var(--muted)" />
+                <span class="ref head-chip">HEAD</span>
+                <span class="ellipsis" style={{ flex: 1, minWidth: 0 }}><BranchName name={headName} /></span>
+                <span class="sb-right">{dirty ? num(dirty) : ''}</span>
+              </button>
+            )}
+            <div class="section-label side-label">{t('side.branches')}</div>
+            {refs.branches.length === 0 && <div class="muted side-empty">{t('side.noBranches')}</div>}
+            {refs.branches.map((b) => {
+              const r = relations.get(b.name);
+              const on = focus === b.name;
+              return (
+                <button type="button" key={b.name} data-branch={b.name}
+                  class={'sb-row branch' + (b.isHead ? ' head' : '') + (on ? ' on' : ' row-hover') + (branchMenu?.name === b.name ? ' ctx' : '')}
+                  style={{ ['--bar' as string]: laneVar(b.color) }}
+                  title={relTip(b)} aria-pressed={on} aria-haspopup="menu" aria-keyshortcuts="Shift+F10"
+                  onClick={() => focusBranch(b.name, true)}
+                  onKeyDown={keyBranch(b)}
+                  onContextMenu={(e) => { e.preventDefault(); setBranchMenu({ name: b.name, x: e.clientX, y: e.clientY }); }}>
+                  <span class="dot8" style={{ background: laneVar(b.color), boxShadow: `0 0 0 3px ${laneHalo(b.color)}` }} />
+                  <span class="ellipsis" style={{ flex: 1, minWidth: 0 }}><BranchName name={b.name} /></span>
+                  {r && r.base && (r.ahead > 0 || r.behind > 0) && (
+                    <span class="sb-right" aria-hidden="true">
+                      {r.ahead > 0 && <span>↑{num(r.ahead)}</span>}
+                      {r.behind > 0 && <span>↓{num(r.behind)}</span>}
                     </span>
-                    <span class="sub" style={{ minWidth: '16px', textAlign: 'right', fontSize: '11.5px' }}>{c !== undefined ? num(c) : ''}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <div class="section-label" style={{ padding: '0 10px 8px' }}>{t('side.tags')}</div>
-              {refs.tags.length === 0 && <div class="muted" style={{ padding: '0 10px', fontSize: '12.5px' }}>{t('side.noTags')}</div>}
-              {refs.tags.map((g) => (
-                <button type="button" key={g.name} class="tag-row row-hover" onClick={() => revealInGraph(g.target)} title={g.name}>
-                  <IconTag size={14} color="var(--muted)" />
-                  <span class="ellipsis" style={{ flex: 1 }}>{g.name}</span>
-                  <span class="mono muted" style={{ fontSize: '11.5px' }}>{g.target.slice(0, 7)}</span>
+                  )}
                 </button>
-              ))}
-            </div>
+              );
+            })}
+            <div class="section-label side-label">{t('side.tags')}</div>
+            {refs.tags.length === 0 && <div class="muted side-empty">{t('side.noTags')}</div>}
+            {refs.tags.map((g) => (
+              <button type="button" key={g.name} class={'sb-row row-hover' + (sel?.kind === 'commit' && sel.id === g.target ? ' picked' : '')}
+                onClick={() => revealInGraph(g.target, true)} title={g.name}>
+                <IconTag size={13} color="var(--muted)" />
+                <span class="ellipsis" style={{ flex: 1 }}>{g.name}</span>
+                <span class="mono sb-right">{g.target.slice(0, 7)}</span>
+              </button>
+            ))}
           </div>
           <div class="side-foot">
             <button type="button" class="side-settings row-hover" title={t('side.settingsTitle', { shortcut: shortcuts.settings })} onClick={() => api.openSettings()}>
-              <IconSliders size={15} />
+              <IconSliders size={14} />
               <span style={{ flex: 1 }}>{t('side.settings')}</span>
               <span class="muted" style={{ fontSize: '11.5px', fontWeight: 400 }}>{shortcuts.settings}</span>
             </button>
@@ -458,72 +515,89 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
 
         {/* ---------------------------------------------- 2. history graph */}
         <section aria-label={t('history.title')} class="hist"
-          style={{ ['--col-author' as string]: `${cols.author}px`, ['--col-id' as string]: `${cols.id}px`, ['--col-date' as string]: `${cols.date}px` }}>
-          <div class="hist-head drag" data-tauri-drag-region={isMac ? true : undefined}>
-            <h2>{t('history.title')}</h2>
-            <span class="muted ellipsis" style={{ fontSize: '12.5px' }} title={refreshedTitle} role="status">{refreshed}</span>
-            <div class="hist-actions">
-              <button type="button" class="icon-btn hov" aria-label={t('history.reloadLabel')} onClick={onReload}
-                title={t('history.reloadTitle', { shortcut: shortcuts.reload, loaded: firstDone ? ago.long : t('agoLong.loading') })}>
-                <IconReload size={14} />
-              </button>
-              <button type="button" class="reload palette-btn hov" aria-label={t('palette.label')} title={t('palette.buttonTitle', { shortcut: shortcuts.palette })}
-                onClick={onPalette}>
-                <IconSearch size={14} />
-                <span>{t('palette.button')}</span>
-                <kbd class="kbdk">{shortcuts.palette}</kbd>
-              </button>
-            </div>
+          style={{ ['--col-author' as string]: `${cols.author}px`, ['--col-id' as string]: `${cols.id}px`, ['--col-when' as string]: `${cols.when}px` }}>
+          <div class={'hist-head' + (narrow && isWin ? ' under-controls' : '')} data-tauri-drag-region>
+            <h2 data-tauri-drag-region>{t('history.title')}</h2>
+            {focusBranchObj && (
+              <span class="focus-chip" title={t('focus.chipTitle', { name: focusBranchObj.name })}>
+                <span class="dot8" style={{ background: laneVar(focusBranchObj.color) }} />
+                <span class="ellipsis"><BranchName name={focusBranchObj.name} /></span>
+                <button type="button" aria-label={t('focus.clear', { name: focusBranchObj.name })} title={t('focus.clear', { name: focusBranchObj.name })}
+                  onClick={() => { clearFocus(); graphRef.current?.focus(); }}>
+                  <IconClose size={11} />
+                </button>
+              </span>
+            )}
+            <span class="drag-fill" data-tauri-drag-region />
+            <button type="button" class="palette-btn hov" aria-label={t('palette.label')} title={t('palette.buttonTitle', { shortcut: shortcuts.palette })}
+              onClick={onPalette}>
+              <IconCmdKey size={13} />
+              <span>{shortcuts.palette}</span>
+            </button>
           </div>
           <div class="ghead" role="presentation">
             <span class="gh-msg" style={{ paddingLeft: `${graphW + 8}px` }}>{t('history.colMessage')}</span>
             <span class="gh-col" style={{ width: 'var(--col-author)' }}>{colHandle('author', t('history.colAuthor'))}{t('history.colAuthor')}</span>
             <span class="gh-col" style={{ width: 'var(--col-id)' }}>{colHandle('id', t('history.colId'))}{t('history.colId')}</span>
-            <span class="gh-col right" style={{ width: 'var(--col-date)' }}>{colHandle('date', t('history.colDate'))}{t('history.colDate')}</span>
+            <span class="gh-col right" style={{ width: 'var(--col-when)' }}>{colHandle('when', t('history.colWhen'))}{t('history.colWhen')}</span>
           </div>
           <div ref={graphRef} class="vscroll" tabIndex={0} role="listbox" aria-label={t('history.title')} onKeyDown={keyGraph}
-            aria-activedescendant={focusGraph >= 0 ? `g-${focusGraph}` : undefined}>
-            <div style={{ height: `${(rows.length + off) * rowH + 8 + (loadingMore && firstDone ? 36 : 0)}px` }} />
+            aria-activedescendant={selPos >= 0 ? `g-${selPos - off}` : undefined}>
+            <div style={{ height: `${n * rowH + 8 + (loadingMore && firstDone ? 36 : 0)}px` }} />
             {off === 1 && gv.first === 0 && (
-              <div class="grow dirty-row" role="option" aria-disabled="true" aria-selected={false} title={t('dirty.title')}
-                style={{ top: '0px' }}>
-                <DirtyCell width={graphW} height={rowH} column={headColumn} color={headColor} joins={headIndex === 0} />
-                <span class="gsubj">{t('dirty.row', { files: count('plural.file', dirty!) })}</span>
-                <span class="gcol" />
-                <span class="gcol" />
-                <span class="gcol" />
+              <div id={`g--1`} class={'grow wc' + (sel?.kind === 'wc' ? ' sel' : '')} role="option" aria-selected={sel?.kind === 'wc'}
+                aria-label={t('wc.rowLabel', { branch: headName, changes })} style={{ top: '0px' }}
+                onClick={() => setSel({ kind: 'wc' })}>
+                <WcCell width={graphW} height={rowH} column={headColumn} color={headColor} joins={headIndex !== undefined} />
+                <span class="ref head-chip">HEAD</span>
+                <span class="gsubj" style={{ flex: 1, marginLeft: '6px' }}>{t('wc.row', { changes })}</span>
+                <span class="gcol" style={{ width: 'var(--col-author)' }} />
+                <span class="gcol" style={{ width: 'var(--col-id)' }} />
+                <span class="gcol" style={{ width: 'var(--col-when)' }} />
               </div>
             )}
             {rows.slice(Math.max(0, gv.first - off), Math.max(0, gv.last - off)).map((row) => {
-              const sel = detail?.id === row.id;
+              const isSel = sel?.kind === 'commit' && sel.id === row.id;
               const br = branchOf(row);
+              const dim = !!focus && !reach.has(row.id);
+              const mine = own.has(row.id);
+              const wc = headIndex !== undefined && row.index <= headIndex ? { column: headColumn, color: headColor, end: row.index === headIndex } : undefined;
               return (
-                <div id={`g-${row.index}`} key={row.id} role="option" aria-selected={sel}
+                <div id={`g-${row.index}`} key={row.id} role="option" aria-selected={isSel}
                   aria-label={br ? t('history.rowLabel', { short: row.short, branch: br, subject: row.subject }) : t('history.rowLabelNoBranch', { short: row.short, subject: row.subject })}
-                  class={'grow' + (sel ? ' sel' : '') + (row.index === focusGraph ? ' focus' : '')}
+                  class={'grow' + (isSel ? ' sel' : '') + (dim ? ' dim' : '') + (mine ? ' own' : '')}
+                  title={`${row.subject}\n${row.author} · ${dateLong(row.time)}`}
                   style={{ top: `${(row.index + off) * rowH}px` }}
-                  onClick={() => { setFocusGraph(row.index); openDetail(row.id); }}>
-                  <GraphCell row={row} colorOf={colorOf} width={graphW} height={rowH} isHead={row.id === headTarget} />
-                  <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px' }} title={row.subject}>
+                  onClick={() => setSel({ kind: 'commit', id: row.id })}>
+                  <GraphCell row={row} colorOf={colorOf} width={graphW} height={rowH} isHead={row.id === headTarget} wc={wc} />
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {row.refs.map((r) => <RefChip key={r.kind + r.name} r={r} />)}
+                    {forkPoint === row.id && <span class="ref fork-chip">{t('focus.forked', { base: focusInfo!.base! })}</span>}
                     <span class="gsubj" style={{ color: row.parents.length > 1 ? 'var(--muted)' : 'var(--text)' }}>{row.subject}</span>
                   </span>
-                  <span class="gcol" style={{ width: 'var(--col-author)' }} title={row.author}>{row.author}</span>
+                  <span class="gcol" style={{ width: 'var(--col-author)' }}>{row.author}</span>
                   <span class="gcol mono gid" style={{ width: 'var(--col-id)' }}>{row.short}</span>
-                  <span class="gcol right" style={{ width: 'var(--col-date)' }} title={dateLong(row.time)}>{dateShort(row.time)}</span>
+                  <span class="gcol right" style={{ width: 'var(--col-when)' }}>{when(row.time)}</span>
                 </div>
               );
             })}
-            {loadingMore && firstDone && <div class="more" style={{ top: `${(rows.length + off) * rowH}px` }}>{t('history.loadingMore')}</div>}
+            {loadingMore && firstDone && <div class="more" style={{ top: `${n * rowH}px` }}>{t('history.loadingMore')}</div>}
             {firstDone && rows.length === 0 && <div class="muted" style={{ position: 'absolute', inset: '32px 16px auto', textAlign: 'center' }}>{t('history.empty')}</div>}
           </div>
         </section>
 
-        {inspector && detailView}
+        {/* ---------------------------------------------- 3. detail panel (floats over the graph in a narrow window) */}
+        {!narrow && panel(false)}
+        {overlayOpen && (
+          <>
+            <div class="dp-backdrop" style={{ left: `${sideW}px` }} onMouseDown={() => setSel(null)} />
+            {panel(true)}
+          </>
+        )}
 
         {/* ---------------------------------------------- loading a large repository: covers only the graph */}
         {loadingOverlay && (
-          <div class="scrim" role="status" style={{ left: `${sideW}px` }}>
+          <div class="scrim" role="status" style={{ left: `${sideW}px`, right: narrow ? '0px' : `${PANEL_W}px` }}>
             <div class="loading-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" class="spin">
@@ -550,37 +624,33 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
             setBranchMenu(null);
             if (refocus) (document.querySelector(`[data-branch="${CSS.escape(name)}"]`) as HTMLElement | null)?.focus();
           }}
-          onWindow={() => openBranchWindow(branchMenu.name)}
           onTip={() => moveToTip(branchMenu.name)}
           onCopy={() => copyBranch(branchMenu.name)} />
       )}
-
-      {!inspector && detailView}
     </div>
   );
 }
 
-/** Uncommitted changes: a dashed hollow dot on the HEAD lane, joined to HEAD when it is the next row. */
-function DirtyCell({ width, height, column, color, joins }: { width: number; height: number; column: number; color: number; joins: boolean }) {
+/** The working copy: a dashed hollow dot on the HEAD lane, dashed down to the HEAD commit. */
+function WcCell({ width, height, column, color, joins }: { width: number; height: number; column: number; color: number; joins: boolean }) {
   const mid = height / 2;
   const cx = laneX(column);
   const c = laneVar(color);
   return (
     <svg width={width} height={height} style={{ flex: `0 0 ${width}px`, overflow: 'visible' }} aria-hidden="true">
-      {joins && <path d={`M${cx} ${mid + 5}V${height}`} stroke={c} stroke-width="2" stroke-dasharray="3 3" fill="none" />}
-      <circle cx={cx} cy={mid} r="4.5" fill="var(--panel)" stroke={c} stroke-width="2" stroke-dasharray="2.6 2" />
+      {joins && <path d={`M${cx} ${mid + 6}V${height}`} stroke={c} stroke-width="2" stroke-dasharray="3 3" fill="none" opacity=".8" />}
+      <circle cx={cx} cy={mid} r="5" fill="var(--hist)" stroke={c} stroke-width="2" stroke-dasharray="2.6 2" />
     </svg>
   );
 }
 
 /** Context menu of a branch: right-click, Menu key or Shift+F10. */
-function BranchMenu({ name, x, y, onClose, onWindow, onTip, onCopy }: {
-  name: string; x: number; y: number; onClose: (refocus: boolean) => void; onWindow: () => void; onTip: () => void; onCopy: () => void;
+function BranchMenu({ name, x, y, onClose, onTip, onCopy }: {
+  name: string; x: number; y: number; onClose: (refocus: boolean) => void; onTip: () => void; onCopy: () => void;
 }) {
   const items = [
-    { id: 'branchWindow', label: t('branchMenu.window'), icon: <IconWindow size={16} />, keys: key('branchWindow'), run: onWindow },
-    { id: 'branchTip', label: t('branchMenu.tip'), icon: <IconTarget size={16} />, keys: '', run: onTip },
-    { id: 'copyBranch', label: t('branchMenu.copy'), icon: <IconCopy size={16} />, keys: '', run: onCopy },
+    { id: 'branchTip', label: t('branchMenu.tip'), icon: <IconTarget size={16} />, run: onTip },
+    { id: 'copyBranch', label: t('branchMenu.copy'), icon: <IconCopy size={16} />, run: onCopy },
   ];
   const [focus, setFocus] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
@@ -607,7 +677,7 @@ function BranchMenu({ name, x, y, onClose, onWindow, onTip, onCopy }: {
     };
   }, []);
   const act = (i: number) => {
-    // Moving the graph focuses it; the other actions give focus back to the branch.
+    // Moving the graph focuses it; copying gives focus back to the branch.
     onClose(items[i].id !== 'branchTip');
     items[i].run();
   };
@@ -629,13 +699,11 @@ function BranchMenu({ name, x, y, onClose, onWindow, onTip, onCopy }: {
           onMouseEnter={() => setFocus(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => act(i)}>
           <span style={{ color: 'var(--muted)', display: 'grid' }}>{it.icon}</span>
           <span style={{ flex: 1 }}>{it.label}</span>
-          {it.keys && <kbd class="kbdk">{it.keys}</kbd>}
         </div>
       ))}
     </div>
   );
 }
-
 
 function RepoMenu({ recent, current, onOpen, onPick, onCloseRepo, onClose }: {
   recent: RecentEntry[]; current: string; onOpen: (p: string) => void; onPick: () => void; onCloseRepo: () => void; onClose: () => void;

@@ -6,7 +6,8 @@ import { IconBranch, IconClock, IconFolder, IconWarn } from '../components/icons
 import { LogoLarge, LogoSmall } from '../components/Logo';
 import { whenOpened } from '../format';
 import { t } from '../i18n';
-import { isMac, shortcuts } from '../platform';
+import { isMac, isWin, shortcuts } from '../platform';
+import { WindowControls } from './WindowControls';
 
 export function ErrorAlert({ error }: { error: OpenError }) {
   const { path, message } = errorPath(error);
@@ -74,6 +75,9 @@ export function Welcome({ error, busy, onOpen, onPick, recentVersion }: {
   return (
     <div class="welcome">
       {isMac && <MacTitle />}
+      {/* Windows: no native title bar – a drag strip and the window buttons over the top edge */}
+      {isWin && <div class="welcome-drag" data-tauri-drag-region />}
+      {isWin && <WindowControls />}
       <main>
         <div class="cols-w">
           <section aria-labelledby="open-title" class="open-card">

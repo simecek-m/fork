@@ -29,7 +29,8 @@ function apply(c: Config) {
   root.dataset.theme = resolvedTheme(c);
   const scale = c.textSize === 'small' ? 0.93 : c.textSize === 'large' ? 1.08 : 1;
   root.style.setProperty('--ts', String(scale));
-  root.style.setProperty('--row-h', c.density === 'compact' ? '32px' : '40px');
+  // 36 px rows; compact is the same 4:5 smaller as before (40 → 32).
+  root.style.setProperty('--row-h', c.density === 'compact' ? '29px' : '36px');
   root.dataset.density = c.density;
   setLang(c.language);
   setDateFormat(c.dateFormat);

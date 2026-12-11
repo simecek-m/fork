@@ -9,12 +9,16 @@ export const laneX = (l: number) => LANE_X0 + l * LANE_STEP;
 /** Graph column width based on the widest row (min. 84 px as in the design). */
 export const graphWidth = (lanes: number) => Math.max(84, laneX(Math.max(0, lanes - 1)) + 14);
 
-export function GraphCell({ row, colorOf, width, height, isHead }: {
+/** The dashed link from the working-copy node down to the HEAD commit, drawn in the rows it crosses. */
+export interface WcLink { column: number; color: number; end: boolean }
+
+export function GraphCell({ row, colorOf, width, height, isHead, wc }: {
   row: GraphRow;
   colorOf: (lane: number) => number;
   width: number;
   height: number;
   isHead: boolean;
+  wc?: WcLink;
 }) {
   const mid = height / 2;
   const paths = row.segments.map((s, i) => {
@@ -40,6 +44,10 @@ export function GraphCell({ row, colorOf, width, height, isHead }: {
   const merge = row.parents.length > 1;
   return (
     <svg width={width} height={height} style={{ flex: `0 0 ${width}px`, overflow: 'visible' }} aria-hidden="true">
+      {wc && (
+        <path d={`M${laneX(wc.column)} 0V${wc.end ? mid - 7 : height}`} stroke={laneVar(wc.color)} stroke-width="2" stroke-dasharray="3 3"
+          fill="none" opacity=".8" />
+      )}
       {paths}
       {isHead && <circle cx={cx} cy={mid} r="6.5" fill="none" stroke={color} stroke-opacity=".35" stroke-width="3" />}
       <circle cx={cx} cy={mid} r="4" fill={merge ? 'var(--panel)' : color} stroke={color} stroke-width="2" />

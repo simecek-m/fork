@@ -19,8 +19,6 @@ pub struct Config {
     pub text_size: String,
     /// "compact" (32 px) | "regular" (40 px)
     pub density: String,
-    /// Commit detail: "dialog" (modal, default) | "inspector" (non-modal panel on the right)
-    pub detail_mode: String,
     /// "cs" | "en"
     pub language: String,
     /// "system" | "cs" | "iso" | "us"
@@ -42,7 +40,6 @@ impl Default for Config {
             theme: "dark".into(),
             text_size: "medium".into(),
             density: "regular".into(),
-            detail_mode: "dialog".into(),
             language: "cs".into(),
             date_format: "system".into(),
             page_size: 2000,

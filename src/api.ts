@@ -14,10 +14,13 @@ export interface GraphRow {
 }
 export interface HistoryPage { rows: GraphRow[]; laneColors: [number, number][]; done: boolean; loaded: number }
 export interface ListCommit { id: string; short: string; subject: string; author: string; time: number }
-export interface BranchLog { unique: ListCommit[]; shared: ListCommit[]; done: boolean }
-export interface BranchView {
-  name: string; color: number; isHead: boolean; base: string | null; ahead: number; behind: number; total: number; root: string; log: BranchLog;
+/** A focused branch: relation to its base, the commits only it has, and where it left the base. */
+export interface BranchInfo {
+  name: string; base: string | null; ahead: number; behind: number; forkPoint: string | null; unique: ListCommit[]; uniqueIds: string[];
 }
+/** kind: A added, M modified, D deleted, R renamed, T type changed, U conflicted, ? untracked. */
+export interface WorkingFile { path: string; oldPath: string | null; kind: string; staged: boolean }
+export interface WorkingStatus { files: WorkingFile[]; total: number }
 export interface Person { name: string; email: string; time: number; offset: number }
 export interface ChangedFile { kind: string; path: string; oldPath: string | null; additions: number; deletions: number; binary: boolean }
 export interface CommitDetail {
@@ -41,7 +44,6 @@ export interface Config {
   theme: 'dark' | 'light' | 'system';
   textSize: 'small' | 'medium' | 'large';
   density: 'compact' | 'regular';
-  detailMode: 'dialog' | 'inspector';
   language: 'cs' | 'en';
   dateFormat: 'system' | 'cs' | 'iso' | 'us';
   pageSize: number;
@@ -75,17 +77,14 @@ export const api = {
   loadMore: (generation: number) => invoke<void>('load_more', { generation }),
   cancelLoading: () => invoke<void>('cancel_loading'),
   closeRepo: () => invoke<void>('close_repo'),
-  branchCommits: (tip: string, skip: number, limit: number) => invoke<ListCommit[]>('branch_commits', { tip, skip, limit }),
   commitDetail: (id: string) => invoke<CommitDetail>('commit_detail', { id }),
   /** Palette search over all commits (ID prefix or message); a newer call cancels the running one. */
   searchCommits: (query: string, limit: number) => invoke<ListCommit[]>('search_commits', { query, limit }),
   fileDiff: (id: string, path: string, oldPath: string | null) => invoke<FileDiff>('file_diff', { id, path, oldPath }),
-  /** Branch window: header values and unique commits with the first page, then pages of shared commits. */
-  branchView: (name: string, skip: number, limit: number) => invoke<BranchView>('branch_view', { name, skip, limit }),
-  /** Opens (or focuses) the window with the commits of one branch. */
-  openBranchWindow: (name: string) => invoke<void>('open_branch_window', { name }),
-  /** Opens a commit's detail in the main window and focuses it. */
-  showCommit: (id: string) => invoke<void>('show_commit', { id }),
+  /** A branch for the focus and the detail panel. */
+  branchInfo: (name: string) => invoke<BranchInfo>('branch_info', { name }),
+  /** Changed files in the working copy (read-only). */
+  workingStatus: () => invoke<WorkingStatus>('working_status'),
   versionInfo: () => invoke<VersionInfo>('version_info'),
   openSettings: (section?: string) => invoke<void>('open_settings', { section: section ?? null }),
   /** Folder passed on the command line (`fork <path>`), returned once. */

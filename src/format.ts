@@ -53,6 +53,39 @@ export function dateShort(secs: number, f: DateFormat = fmt): string {
   }
 }
 
+/** Date without the time, in the chosen format; the year only when it is not this year. */
+function dateOnly(secs: number, f: DateFormat): string {
+  const p = parts(secs);
+  const thisYear = p.y === new Date().getFullYear();
+  switch (f) {
+    case 'cs':
+      return thisYear ? `${p.day}. ${p.m}.` : `${p.day}. ${p.m}. ${p.y}`;
+    case 'iso':
+      return `${p.y}-${pad(p.m)}-${pad(p.day)}`;
+    case 'us':
+      return thisYear ? `${p.m}/${p.day}` : `${p.m}/${p.day}/${p.y}`;
+    default:
+      return new Intl.DateTimeFormat(navigator.language || undefined, {
+        year: thisYear ? undefined : 'numeric', month: 'numeric', day: 'numeric',
+      }).format(p.d);
+  }
+}
+
+function timeOnly(secs: number, f: DateFormat): string {
+  const p = parts(secs);
+  if (f === 'us') return usTime(p.h, p.min);
+  if (f === 'system') return new Intl.DateTimeFormat(navigator.language || undefined, { hour: '2-digit', minute: '2-digit' }).format(p.d);
+  return `${pad(p.h)}:${pad(p.min)}`;
+}
+
+/** The "When" column: "today 09:42", "yesterday 16:05", older ones the date only. */
+export function when(secs: number, now = new Date(), f: DateFormat = fmt): string {
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+  if (secs >= startToday && secs < startToday + 86400) return t('when.today', { time: timeOnly(secs, f) });
+  if (secs >= startToday - 86400 && secs < startToday) return t('when.yesterday', { time: timeOnly(secs, f) });
+  return dateOnly(secs, f);
+}
+
 /** Date with the author's time zone (commit detail). */
 export function dateWithZone(secs: number, offsetMin: number): string {
   const s = dateLong(secs);

@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use config::{Config, RecentRepo, RepoPrefs};
 use fork_core::git2::Repository;
-use fork_core::model::{BranchLog, CommitDetail, Head, ListCommit, RepoRefs};
+use fork_core::model::{CommitDetail, Head, ListCommit, RepoRefs, WorkingStatus};
 use fork_core::{repo, OpenError};
 use serde::Serialize;
 use session::Session;
@@ -157,8 +157,6 @@ async fn open_repo(app: AppHandle, state: State<'_, AppState>, path: String) -> 
     let new_session = session::start(&app, state.generation.clone(), root, refs.clone(), page_size);
     let generation = new_session.generation;
     *state.session.lock().unwrap() = Some(new_session);
-    // Branch windows refresh on this event, or close themselves when another repository opened.
-    let _ = app.emit("repo-changed", refs.root.clone());
     Ok(Opened { generation, refs, prefs })
 }
 
@@ -200,8 +198,6 @@ fn close_repo(app: AppHandle, state: State<AppState>) {
         let branch = Repository::open(&s.root).ok().and_then(|r| r.head().ok().and_then(|h| h.shorthand().map(str::to_string)));
         with_config(&app, &state, |cfg| cfg.set_recent_branch(&s.root, branch));
     }
-    // Branch windows close themselves on this event (destroying them from a command can deadlock on Windows).
-    let _ = app.emit("repo-changed", "");
 }
 
 fn current_root(state: &AppState) -> Result<(String, RepoRefs), String> {
@@ -212,17 +208,6 @@ fn current_root(state: &AppState) -> Result<(String, RepoRefs), String> {
         .as_ref()
         .map(|s| (s.root.clone(), s.refs.clone()))
         .ok_or_else(|| "No repository is open.".to_string())
-}
-
-#[tauri::command]
-async fn branch_commits(state: State<'_, AppState>, tip: String, skip: usize, limit: usize) -> Result<Vec<ListCommit>, String> {
-    let (root, _) = current_root(&state)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let r = Repository::open(&root).map_err(|e| e.message().to_string())?;
-        repo::branch_commits(&r, &tip, skip, limit).map_err(|e| e.message().to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -264,28 +249,30 @@ async fn file_diff(state: State<'_, AppState>, id: String, path: String, old_pat
     .map_err(|e| e.to_string())?
 }
 
-// ---------------------------------------------------------------- branch windows
+// ---------------------------------------------------------------- branch and working copy (detail panel)
 
+/// A focused branch: its relation to the base branch, the commits only it has and the
+/// commit where it left the base.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct BranchView {
+struct BranchInfo {
     name: String,
-    color: u16,
-    is_head: bool,
     /// The branch it is measured against ("from dev"); None for main or without a common base.
     base: Option<String>,
     ahead: usize,
     behind: usize,
-    /// All commits reachable from the branch.
-    total: usize,
-    root: String,
-    log: BranchLog,
+    /// Where the branch left its base; None without a base.
+    fork_point: Option<String>,
+    /// Commits only this branch has, newest first (at most UNIQUE_LIST).
+    unique: Vec<ListCommit>,
+    /// All of them (up to repo::MAX_UNIQUE), for the focus in the graph.
+    unique_ids: Vec<String>,
 }
 
-/// Commits of one branch for its window. `skip` pages through the shared commits;
-/// the header values and the unique commits come with the first page.
+const UNIQUE_LIST: usize = 200;
+
 #[tauri::command]
-async fn branch_view(state: State<'_, AppState>, name: String, skip: usize, limit: usize) -> Result<BranchView, String> {
+async fn branch_info(state: State<'_, AppState>, name: String) -> Result<BranchInfo, String> {
     let (root, refs) = current_root(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         let b = refs.branches.iter().find(|b| b.name == name).ok_or_else(|| format!("Branch {name} no longer exists."))?.clone();
@@ -296,87 +283,38 @@ async fn branch_view(state: State<'_, AppState>, name: String, skip: usize, limi
         let rel = repo::relations(&r, &one).into_iter().find(|x| x.name == b.name);
         let base = rel.as_ref().and_then(|x| x.base.clone());
         let base_tip = base.as_ref().and_then(|n| refs.branches.iter().find(|x| &x.name == n)).map(|x| x.tip.clone());
-        let log = repo::branch_log(&r, &b.tip, base_tip.as_deref(), skip, limit).map_err(|e| e.message().to_string())?;
-        let total = match (skip, fork_core::git2::Oid::from_str(&b.tip)) {
-            (0, Ok(tip)) => repo::count_reachable(&r, tip, &|| false).unwrap_or(0),
-            _ => 0,
+        let log = repo::branch_log(&r, &b.tip, base_tip.as_deref(), 0, 0).map_err(|e| e.message().to_string())?;
+        let fork_point = match &base_tip {
+            Some(t) => repo::fork_point(&r, &b.tip, t).map_err(|e| e.message().to_string())?,
+            None => None,
         };
-        Ok(BranchView {
+        let unique_ids = log.unique.iter().map(|c| c.id.clone()).collect();
+        let mut unique = log.unique;
+        unique.truncate(UNIQUE_LIST);
+        Ok(BranchInfo {
             name: b.name,
-            color: b.color,
-            is_head: b.is_head,
             base,
             ahead: rel.as_ref().map_or(0, |x| x.ahead),
             behind: rel.as_ref().map_or(0, |x| x.behind),
-            total,
-            root,
-            log,
+            fork_point,
+            unique,
+            unique_ids,
         })
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-/// Window label for a branch: one window per branch name.
-fn branch_label(name: &str) -> String {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in name.bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("branch-{h:016x}")
-}
-
-/// "Open commits in new window": a non-modal 760×640 window per branch; an open one is focused.
+/// Changed files in the working copy (read-only list, like `git status`).
 #[tauri::command]
-async fn open_branch_window(app: AppHandle, name: String) -> Result<(), String> {
-    let label = branch_label(&name);
-    if let Some(w) = app.get_webview_window(&label) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        return w.set_focus().map_err(|e| e.to_string());
-    }
-    // The branch name goes in as a script value: a URL fragment does not survive WebviewUrl::App.
-    let init = format!("window.__FORK_BRANCH__ = {};", serde_json::to_string(&name).map_err(|e| e.to_string())?);
-    let b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("branch.html".into()))
-        .initialization_script(&init)
-        .title("Fork")
-        .inner_size(760.0, 640.0)
-        .min_inner_size(520.0, 320.0)
-        .visible(false);
-    #[cfg(target_os = "macos")]
-    let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
-    let w = b.build().map_err(|e| e.to_string())?;
-    // Cascade a little from the main window so several branch windows don't stack exactly.
-    if let Some(main) = app.get_webview_window("main") {
-        if let Ok(pos) = main.outer_position() {
-            let n = app.webview_windows().keys().filter(|l| l.starts_with("branch-")).count() as i32;
-            let scale = main.scale_factor().unwrap_or(1.0);
-            let step = (28.0 * scale) as i32;
-            let _ = w.set_position(tauri::PhysicalPosition::new(pos.x + (120.0 * scale) as i32 + n * step, pos.y + (80.0 * scale) as i32 + n * step));
-        }
-    }
-    Ok(())
-}
-
-/// A commit picked in a branch window opens in the main window.
-#[tauri::command]
-fn show_commit(app: AppHandle, id: String) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
-        let _ = w.emit_to("main", "show-commit", id);
-    }
-}
-
-/// Only from the main thread (the main window's close handler).
-fn close_branch_windows(app: &AppHandle) {
-    for (label, w) in app.webview_windows() {
-        if label.starts_with("branch-") {
-            let _ = w.destroy();
-        }
-    }
+async fn working_status(state: State<'_, AppState>) -> Result<WorkingStatus, String> {
+    let (root, _) = current_root(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = Repository::open(&root).map_err(|e| e.message().to_string())?;
+        repo::working_status(&r, 500).map_err(|e| e.message().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 // ---------------------------------------------------------------- app
@@ -478,12 +416,17 @@ pub(crate) fn show_settings(app: &AppHandle, section: Option<&str>) -> tauri::Re
     Ok(())
 }
 
+/// The main window has no title bar: the top row of its panels is the title bar.
+/// Windows: no native frame, the page draws minimize/maximize/close (resize, snap
+/// and the shadow stay native). macOS: the traffic lights float over the sidebar.
 fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
     let b = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Fork")
         .inner_size(1440.0, 900.0)
         .min_inner_size(960.0, 600.0)
         .visible(false);
+    #[cfg(not(target_os = "macos"))]
+    let b = b.decorations(false).shadow(true);
     #[cfg(target_os = "macos")]
     let b = b
         .title_bar_style(tauri::TitleBarStyle::Overlay)
@@ -531,13 +474,11 @@ pub fn run() {
             load_more,
             cancel_loading,
             close_repo,
-            branch_commits,
             commit_detail,
             file_diff,
             search_commits,
-            branch_view,
-            open_branch_window,
-            show_commit,
+            branch_info,
+            working_status,
             version_info,
             open_settings,
             launch::take_start_path,
@@ -565,7 +506,6 @@ pub fn run() {
                     if let Some(w) = app.get_webview_window("settings") {
                         let _ = w.destroy();
                     }
-                    close_branch_windows(app);
                 }
             }
         })
@@ -582,13 +522,3 @@ pub fn run() {
     });
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn branch_window_labels_are_valid_and_stable() {
-        let a = super::branch_label("feature/login.v2");
-        assert_eq!(a, super::branch_label("feature/login.v2"));
-        assert_ne!(a, super::branch_label("feature/login"));
-        assert!(a.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
-    }
-}
