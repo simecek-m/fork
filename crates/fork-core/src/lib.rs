@@ -3,6 +3,7 @@
 //! Opening a repository, reading refs, paged history walk, graph lane layout,
 //! ahead/behind and commit detail. The core never modifies the repository.
 
+pub mod cache;
 pub mod detail;
 pub mod diff;
 pub mod error;

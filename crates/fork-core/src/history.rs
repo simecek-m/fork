@@ -46,6 +46,21 @@ impl<'r> History<'r> {
         self.done
     }
 
+    /// Walks `n` commits without returning them: used after rows were served from
+    /// the on-disk cache, so the next page continues with identical lanes.
+    pub fn skip(&mut self, n: usize, cancel: &dyn Fn() -> bool) -> Result<(), git2::Error> {
+        while self.loaded < n && !self.done {
+            let step = (n - self.loaded).min(1000);
+            self.next_page(step, &mut |_| {}, cancel)?;
+            if cancel() {
+                break;
+            }
+        }
+        // Colors were already sent with the cached rows.
+        let _ = self.graph.take_new_colors();
+        Ok(())
+    }
+
     /// Loads up to `limit` more commits. `progress(n)` is called along the way;
     /// `cancel()` can stop loading early (whatever is done is returned).
     pub fn next_page(

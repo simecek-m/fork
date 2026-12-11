@@ -12,7 +12,7 @@ use std::sync::Arc;
 use fork_core::git2::{Oid, Repository};
 use fork_core::history::History;
 use fork_core::model::{HistoryPage, RepoRefs};
-use fork_core::repo;
+use fork_core::{cache, repo};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
@@ -86,6 +86,11 @@ pub enum InfoEvent {
     Count { generation: u64, name: String, count: usize },
 }
 
+/// Folder of the on-disk graph cache.
+fn cache_dir() -> std::path::PathBuf {
+    dirs::cache_dir().unwrap_or_else(std::env::temp_dir).join("cz.fork.app").join("graph")
+}
+
 /// Starts the history thread and the info thread (status, ahead/behind, counts).
 pub fn start(app: &AppHandle, current: Arc<AtomicU64>, root: String, refs: RepoRefs, first_page: usize) -> Session {
     let generation = current.fetch_add(1, Ordering::SeqCst) + 1;
@@ -117,7 +122,30 @@ pub fn start(app: &AppHandle, current: Arc<AtomicU64>, root: String, refs: RepoR
                         return;
                     }
                 };
+                // On-disk cache: when every ref tip matches, the rows loaded last time are
+                // served at once; computing continues behind them on the next request.
+                let key = cache::key(&refs, first_page);
+                let mut stored = cache::Entry { version: cache::FORMAT_VERSION, key, root: root.clone(), rows: Vec::new(), lane_colors: Vec::new(), done: false };
+                let mut skip_to = 0;
                 let mut pending: Option<usize> = None;
+                match rx.recv() {
+                    Ok(Cmd::More(n)) => match cache::load(&cache_dir(), &root, key) {
+                        Some(hit) => {
+                            if !alive() {
+                                return;
+                            }
+                            skip_to = hit.rows.len();
+                            let page = HistoryPage { rows: hit.rows.clone(), lane_colors: hit.lane_colors.clone(), done: hit.done, loaded: hit.rows.len() };
+                            let _ = app.emit_to("main", "history-page", PageEvent { generation, page, cancelled: false });
+                            if hit.done {
+                                return;
+                            }
+                            stored = hit;
+                        }
+                        None => pending = Some(n),
+                    },
+                    Err(_) => return,
+                }
                 loop {
                     let n = match pending.take() {
                         Some(n) => n,
@@ -133,6 +161,12 @@ pub fn start(app: &AppHandle, current: Arc<AtomicU64>, root: String, refs: RepoR
                         continue;
                     }
                     cancel.store(false, Ordering::SeqCst);
+                    if history.loaded() < skip_to {
+                        let stop = || !alive() || cancel.load(Ordering::SeqCst);
+                        if history.skip(skip_to, &stop).is_err() || !alive() {
+                            return;
+                        }
+                    }
                     let base = history.loaded();
                     let app2 = app.clone();
                     let mut progress = move |n: usize| {
@@ -145,6 +179,14 @@ pub fn start(app: &AppHandle, current: Arc<AtomicU64>, root: String, refs: RepoR
                                 return;
                             }
                             let cancelled = cancel.swap(false, Ordering::SeqCst);
+                            // Keep the cache in step with what the UI has (only contiguous pages).
+                            let starts_at = page.rows.first().map_or(usize::MAX, |r| r.index);
+                            if !cancelled && starts_at == stored.rows.len() && stored.rows.len() < cache::MAX_ROWS {
+                                stored.rows.extend(page.rows.iter().cloned());
+                                stored.lane_colors.extend(page.lane_colors.iter().copied());
+                                stored.done = page.done;
+                                let _ = cache::store(&cache_dir(), &stored);
+                            }
                             let _ = app.emit_to("main", "history-page", PageEvent { generation, page, cancelled });
                         }
                         Err(e) => {

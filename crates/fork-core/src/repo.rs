@@ -158,13 +158,13 @@ pub fn tip_labels(refs: &RepoRefs) -> HashMap<Oid, Label> {
 pub fn ref_labels(refs: &RepoRefs) -> HashMap<String, Vec<RefLabel>> {
     let mut out: HashMap<String, Vec<RefLabel>> = HashMap::new();
     for b in &refs.branches {
-        out.entry(b.tip.clone()).or_default().push(RefLabel { kind: "branch", name: b.name.clone(), is_head: b.is_head, color: b.color });
+        out.entry(b.tip.clone()).or_default().push(RefLabel { kind: "branch".into(), name: b.name.clone(), is_head: b.is_head, color: b.color });
     }
     if let Head::Detached { target } = &refs.head {
-        out.entry(target.clone()).or_default().insert(0, RefLabel { kind: "head", name: "HEAD".into(), is_head: true, color: 0 });
+        out.entry(target.clone()).or_default().insert(0, RefLabel { kind: "head".into(), name: "HEAD".into(), is_head: true, color: 0 });
     }
     for t in &refs.tags {
-        out.entry(t.target.clone()).or_default().push(RefLabel { kind: "tag", name: t.name.clone(), is_head: false, color: 0 });
+        out.entry(t.target.clone()).or_default().push(RefLabel { kind: "tag".into(), name: t.name.clone(), is_head: false, color: 0 });
     }
     out
 }

@@ -3,7 +3,7 @@
 //! All types serialize to camelCase JSON so the UI layer can read them
 //! without further conversion.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// The branch kind determines the lane color in the graph.
 /// main/master = blue, dev/develop = pink, feature = green, fix = orange,
@@ -97,11 +97,11 @@ pub struct BranchRelation {
     pub behind: usize,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RefLabel {
     /// "branch" | "tag" | "head" (detached HEAD)
-    pub kind: &'static str,
+    pub kind: String,
     pub name: String,
     pub is_head: bool,
     pub color: u16,
@@ -114,7 +114,7 @@ pub struct RefLabel {
 /// `from` and `to` are lane indexes at the start and end of the segment.
 /// `lane` is the identity of the lane instance; its color is sent to the UI layer in
 /// [`HistoryPage::lane_colors`], possibly with a later page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Segment {
     pub half: u8,
@@ -124,7 +124,7 @@ pub struct Segment {
 }
 
 /// One history row (GraphRow + Commit).
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphRow {
     pub index: usize,

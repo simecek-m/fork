@@ -63,6 +63,12 @@ changes, ahead/behind, commit counts and the total count are computed in a separ
 "Loading repository history…" overlay covers only the graph and the list and can be cancelled. Switching
 the branch or repository cancels any running load.
 
+**Graph cache**: computed history rows with their lanes are stored in the app cache folder
+(`%LOCALAPPDATA%\cz.fork.app\graph`, `~/Library/Caches/cz.fork.app/graph`), one file per repository, keyed
+by a hash of every ref tip, HEAD, the page size and the format version. When the key matches on reopen, the
+rows appear at once; any moved branch or tag recomputes them. At most 20,000 rows per repository and 200 MB
+in total (least recently used files are removed first).
+
 **Watching `.git`**: refs, HEAD, packed-refs and the index are watched (debounced 500 ms). When a branch,
 tag or HEAD moves (a commit, fetch or checkout in another tool), the view reloads in place and keeps the scroll
 position, the selected branch and an open detail. An index change only updates the uncommitted-changes count.
@@ -98,6 +104,5 @@ the detail), graph rows have a screen reader label ("Commit … on branch …").
 
 ## Not implemented yet (marked "later" / "optional" in the design)
 
-- on-disk graph cache,
 - inspector on the right as a non-modal alternative to the detail,
 - installer signing and notarization.
