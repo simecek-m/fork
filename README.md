@@ -40,8 +40,9 @@ npm run tauri build      # installers: Windows .msi + .exe, macOS .app + .dmg
 cargo test -p fork-core  # core tests
 ```
 
-GitHub Actions also builds installers for both platforms ([`.github/workflows/build.yml`](.github/workflows/build.yml)),
-macOS as a universal binary (Apple Silicon + Intel). Signing and notarization are not set up yet.
+GitHub Actions runs the core tests and the frontend build on every push to `main` and on pull requests
+([`.github/workflows/test.yml`](.github/workflows/test.yml)). It builds no installers: those are built locally
+with `npm run tauri build`. Signing and notarization are not set up yet.
 
 Sample repository from the design: `scripts/sample-repo.sh /path/web-shop`.
 

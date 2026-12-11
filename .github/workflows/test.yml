@@ -1,0 +1,23 @@
+# Runs the core tests and the frontend build (type check + Vite) on every push to
+# main and on pull requests. Installers are built locally with `npm run tauri build`.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # fork-core only: it needs no Tauri system libraries
+      - run: cargo test -p fork-core
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
