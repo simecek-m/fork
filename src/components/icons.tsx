@@ -32,4 +32,7 @@ export const IconInfo = (p: P) => <Svg {...p} d="M12 3a9 9 0 1 1 0 18a9 9 0 0 1 
 export const IconCopy = (p: P) => <Svg {...p} d="M9 9h10v12H9zM5 15V3h10" />;
 export const IconSearch = (p: P) => <Svg width={2.1} {...p} d="M20 20l-4.2-4.2" extra={<circle cx="11" cy="11" r="6.5" />} />;
 export const IconCommand = (p: P) => <Svg width={2} {...p} d="M8 9l3 3-3 3M13 15h4" />;
+export const IconWindow = (p: P) => <Svg width={2} {...p} d="M4 5h16v14H4zM4 9h16M10 16l5-5M11 11h4v4" />;
+export const IconPin = (p: P) => <Svg width={2} {...p} d="M9 4h6l-1 6 3 3v1H7v-1l3-3zM12 14v6" />;
+export const IconTarget = (p: P) => <Svg width={2} {...p} d="M12 3v3M12 18v3M3 12h3M18 12h3" extra={<circle cx="12" cy="12" r="5" />} />;
 export const IconCommit = (p: P) => <Svg width={2} {...p} d="M3 12h5.5M15.5 12H21" extra={<circle cx="12" cy="12" r="3.5" />} />;

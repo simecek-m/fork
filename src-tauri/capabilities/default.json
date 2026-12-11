@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main and settings windows. The app is read-only – no file write permissions.",
-  "windows": ["main", "settings"],
+  "description": "Permissions for the main, settings and branch windows. The app is read-only – no file write permissions.",
+  "windows": ["main", "settings", "branch-*"],
   "permissions": [
     "core:default",
     "core:window:allow-set-theme",
@@ -12,6 +12,7 @@
     "core:window:allow-close",
     "core:window:allow-show",
     "core:window:allow-set-focus",
+    "core:window:allow-set-always-on-top",
     "core:window:allow-toggle-maximize",
     "core:window:allow-theme",
     "dialog:allow-open",

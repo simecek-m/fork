@@ -45,11 +45,14 @@ function App({ startPath }: { startPath: string | null }) {
     }, 0);
   }, []);
   const [toast, setToast] = useState<string | null>(null);
-  const copyId = useCallback(async (id: string) => {
-    await writeText(id).catch(() => navigator.clipboard?.writeText(id));
-    setToast(t('toast.copied'));
-    setTimeout(() => setToast(null), 1600);
+  const toastTimer = useRef<number>();
+  const copyText = useCallback(async (text: string, message: string) => {
+    await writeText(text).catch(() => navigator.clipboard?.writeText(text));
+    setToast(message);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), 1600);
   }, []);
+  const copyId = useCallback((id: string) => copyText(id, t('toast.copied')), [copyText]);
 
   const openPath = useCallback(async (path: string) => {
     if (openedRef.current && openedRef.current.refs.root !== path) setRestore(null);
@@ -104,6 +107,17 @@ function App({ startPath }: { startPath: string | null }) {
     };
   }, [reload]);
 
+  // A commit picked in a branch window opens here (the window is already focused).
+  useEffect(() => {
+    const un = listen<string>('show-commit', (e) => {
+      if (paletteRef.current) closePalette();
+      control.current?.openCommit(e.payload);
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [closePalette]);
+
   // Startup: the last repository, or the welcome screen.
   useEffect(() => {
     if (startPath) openPath(startPath).finally(() => setBusy(false));
@@ -122,6 +136,12 @@ function App({ startPath }: { startPath: string | null }) {
         return;
       }
       if (document.querySelector('.overlay')) return; // the dialog handles its own keys
+      // Alt+Enter / ⌥↵: commits of the checked-out branch in their own window (a focused branch handles its own).
+      if (e.altKey && e.key === 'Enter' && !mod(e) && control.current && openedRef.current) {
+        const b = control.current.branchTarget();
+        if (b) { e.preventDefault(); control.current.openBranchWindow(b); }
+        return;
+      }
       if (mod(e) && k === 'o') { e.preventDefault(); pick(); }
       else if (mod(e) && k === 'w' && openedRef.current) { e.preventDefault(); closeRepo(); }
       else if ((mod(e) && k === 'r') || (!isMac && e.key === 'F5')) { e.preventDefault(); reload(); }
@@ -184,7 +204,7 @@ function App({ startPath }: { startPath: string | null }) {
     </>
   );
   if (opened) {
-    return <>{overlays}<RepoView control={control} onPalette={openPalette} key={opened.generation} opened={opened} restore={restore} snapshot={snapshot} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} /></>;
+    return <>{overlays}<RepoView control={control} onPalette={openPalette} onCopy={copyText} key={opened.generation} opened={opened} restore={restore} snapshot={snapshot} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} /></>;
   }
   if (busy && startPath && !error) return <div style={{ height: '100%', background: 'var(--ground)' }} />;
   return <>{overlays}<Welcome error={error} busy={busy} onOpen={openPath} onPick={pick} recentVersion={recentVersion} /></>;

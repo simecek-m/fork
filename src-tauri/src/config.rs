@@ -69,8 +69,10 @@ pub struct RecentRepo {
 #[serde(rename_all = "camelCase", default)]
 pub struct RepoPrefs {
     pub side_width: Option<f64>,
-    pub list_width: Option<f64>,
-    pub selected: Option<String>,
+    /// Widths of the Author, ID and Date columns of the history graph.
+    pub author_width: Option<f64>,
+    pub id_width: Option<f64>,
+    pub date_width: Option<f64>,
 }
 
 pub fn config_path() -> PathBuf {

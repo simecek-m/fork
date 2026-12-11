@@ -23,7 +23,7 @@ crates/fork-core/      shared core (repo, refs, paged history, graph, ahead/behi
   src/graph.rs         incremental graph lane layout
   tests/sample_repo.rs tests against the sample repository from the design
 src-tauri/             native layer: commands, background threads, windows, macOS menu, settings
-src/                   UI: welcome screen, main window, commit detail, settings
+src/                   UI: welcome screen, main window, branch window, commit detail, settings
   i18n/                strings (Czech by default, English)
 scripts/sample-repo.sh sample web-shop repository from the design
 ```
@@ -47,11 +47,32 @@ Sample repository from the design: `scripts/sample-repo.sh /path/web-shop`.
 
 ## How the design is implemented
 
-**Main window**: three columns: branches and tags | History card with the graph | commits of the selected branch.
-Column widths can be dragged and are saved per repository (together with the selected branch).
-The repository switcher is a card at the top of the left panel (recent repositories, Open another folder…,
-Close repository) and works with the keyboard too. Reload shows the time of the last load, with the full
-text in a tooltip.
+**Main window**: two columns: branches and tags | History card with the graph at full width. The window
+title is just "Fork" on both platforms. The repository switcher is a card at the top of the left panel (recent
+repositories, Open another folder…, Close repository) and works with the keyboard too; Settings is at the
+bottom of the left panel. The History header shows when the history was refreshed ("refreshed 3 min ago",
+the exact time in a tooltip, "loading…" while loading), and on the right the Reload button and the Search
+button that opens the command palette. The graph has Message, Author, ID and Date columns; the left panel
+and the Author, ID and Date columns can be resized (drag, or the arrow keys on a column handle; double-click
+restores the default) and are saved per repository.
+
+**Branches in the sidebar**: there is no branch selection; a plain click on a branch does nothing (nothing is
+checked out). Its actions are in the context menu.
+
+**Uncommitted changes**: the first row of the graph, a dashed hollow dot on the HEAD lane with the number of
+changed files. It is information only: it cannot be selected or opened.
+
+**Branch context menu**: right-click a branch, or press the Menu key / Shift+F10 on it: Open commits in new
+window (Alt+Enter / ⌥↵), Move graph to tip, Copy branch name. The same commands are in the command palette,
+acting on the checked-out branch.
+
+**Branch window**: a separate non-modal 760×640 window per branch (opening it again focuses the open one),
+titled "Fork". The header shows the branch and its relation ("from dev · +3 / −5 · 8 commits"), a pin
+button that keeps the window on top and a filter (message, ID or author; diacritics-insensitive; Ctrl+F / ⌘F).
+The list has Date, ID, Message and Author columns: commits only this branch has come first, highlighted, then a
+"Shared with dev" divider and the shared commits, muted. Enter or a double-click opens the commit detail in the
+main window and focuses it. Branch windows refresh together with the main window (Reload or a change on disk)
+and close when the repository closes or another one opens.
 
 **Graph**: 40 px rows (32 px in compact density), one lane = one branch, colors by kind
 (main blue, dev pink, feature green, fix orange, others cyclically); main and dev have fixed lanes
@@ -60,7 +81,7 @@ on the left. It is computed incrementally page by page, so it also works for lar
 **Loading**: everything runs in the background and the UI never freezes. Refs come first (the left panel is
 usable right away), then history in pages (2,000 by default, more when scrolling near the end). Uncommitted
 changes, ahead/behind, commit counts and the total count are computed in a separate thread. The
-"Loading repository history…" overlay covers only the graph and the list and can be cancelled. Switching
+"Loading repository history…" overlay covers only the graph and can be cancelled. Switching
 the branch or repository cancels any running load.
 
 **Graph cache**: computed history rows with their lanes are stored in the app cache folder
@@ -71,7 +92,7 @@ in total (least recently used files are removed first).
 
 **Watching `.git`**: refs, HEAD, packed-refs and the index are watched (debounced 500 ms). When a branch,
 tag or HEAD moves (a commit, fetch or checkout in another tool), the view reloads in place and keeps the scroll
-position, the selected branch and an open detail. An index change only updates the uncommitted-changes count.
+position and an open detail. An index change only updates the uncommitted-changes count.
 The watcher stops when the repository is closed; Fork itself never writes to `.git`.
 
 **Commit detail**: a modal dialog centered in the window on both platforms: full message, full ID
@@ -79,7 +100,7 @@ with copy, author and e-mail, author and commit dates (when they differ), clicka
 tags containing the commit, changed files with +/−. Esc closes it, arrow keys move to adjacent commits.
 Clicking a file (or Enter on it) expands its diff inline: hunk headers, old and new line numbers, +/− colours.
 Binary files and files over 4 MB show a note instead, diffs longer than 5,000 lines are cut off.
-Settings › Appearance › Commit detail can switch it to a non-modal inspector on the right: the lists stay
+Settings › Appearance › Commit detail can switch it to a non-modal inspector on the right: the graph stays
 usable and the inspector follows the commit focused with the arrow keys.
 
 **Command palette**: Ctrl+Shift+P / ⇧⌘P (also Ctrl+K / ⌘K), the Search button in the History header or
@@ -87,8 +108,8 @@ View › Command Palette… on macOS. One search over commands, branches, tags a
 diacritics-insensitive with fuzzy matching; `>` limits it to commands, `@` to branches and tags, `#` to commits.
 Commits are found by ID prefix or message text from 2 characters (at most 5, searched in the background in large
 repositories). An empty search shows the 3 most recently used commands, then all available ones. A branch is
-selected (no checkout), a tag or commit opens its detail. Commands: go to branch / tag / HEAD, find commit, open
-detail, copy ID (Ctrl+Shift+C / ⇧⌘C), open / switch / close / reload repository, theme, row density, settings,
+moves the graph to its tip (no checkout), a tag or commit opens its detail. Commands: go to branch / tag / HEAD, open the checked-out
+branch's commits in a new window, move the graph to its tip, copy its name, find commit, open detail, copy ID (Ctrl+Shift+C / ⇧⌘C), open / switch / close / reload repository, theme, row density, settings,
 about. None of them changes the repository. Titles, shortcuts and macOS menu labels come from one table,
 [`src/commands.json`](src/commands.json).
 
@@ -108,8 +129,8 @@ General (language, date format, page size, on startup, clearing recent repositor
 About (version, copying version info including OS and git, third-party licenses).
 Stored in `%APPDATA%\cz.fork.app\config.json` or `~/Library/Application Support/cz.fork.app/config.json`.
 
-**Shortcuts**: Windows: Ctrl+O, F5 (also Ctrl+R), Ctrl+W, Ctrl+,, Ctrl+Shift+P (Ctrl+K), Ctrl+Shift+C. macOS: ⌘O, ⌘R,
-⌘W, ⌘,, ⇧⌘P (⌘K), ⇧⌘C from the system menu (Fork, File with Recent, Edit, View, Window, Help).
+**Shortcuts**: Windows: Ctrl+O, F5 (also Ctrl+R), Ctrl+W, Ctrl+,, Ctrl+Shift+P (Ctrl+K), Ctrl+Shift+C, Alt+Enter. macOS: ⌘O, ⌘R,
+⌘W, ⌘,, ⇧⌘P (⌘K), ⇧⌘C from the system menu (Fork, File with Recent, Edit, View, Window, Help); ⌥↵ for the branch window.
 
 **Accessibility**: the whole window can be operated with the keyboard (lists with arrow keys, Enter opens
 the detail), graph rows have a screen reader label ("Commit … on branch …").

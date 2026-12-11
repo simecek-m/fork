@@ -18,7 +18,11 @@ export interface RepoControl {
   done: () => boolean;
   /** The commit the user is on: open detail, else the focused row. */
   current: () => string | null;
+  /** The branch the branch commands act on: the checked-out one (there is no branch selection). */
+  branchTarget: () => string | null;
   selectBranch: (name: string) => void;
+  openBranchWindow: (name: string) => void;
+  copyBranch: (name: string) => void;
   openCommit: (id: string) => void;
   goHead: () => void;
   openSwitcher: () => void;
@@ -45,7 +49,7 @@ interface Item {
 }
 interface Group { id: string; label: string; items: Item[] }
 
-const GROUP_ORDER: CommandGroup[] = ['navigate', 'commit', 'repo', 'app'];
+const GROUP_ORDER: CommandGroup[] = ['navigate', 'branch', 'commit', 'repo', 'app'];
 const COMMIT_LIMIT = 5;
 
 export function CommandPalette({ ctl, cfg, actions, onClose }: {
@@ -69,6 +73,7 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
 
   // ---------------------------------------------------------------- commands
   const current = ctl?.current() ?? null;
+  const branch = ctl?.branchTarget() ?? null;
   const available = (id: CommandId): boolean => {
     switch (id) {
       case 'palette': return false;
@@ -76,6 +81,7 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
       case 'goTag': return !!ctl && ctl.tags.length > 0;
       case 'goHead': case 'findCommit': case 'switch': case 'close': case 'reload': return !!ctl;
       case 'openDetail': case 'copyId': return !!ctl && !!current;
+      case 'branchWindow': case 'branchTip': case 'copyBranch': return !!ctl && !!branch;
       case 'themeDark': return cfg.theme !== 'dark';
       case 'themeLight': return cfg.theme !== 'light';
       case 'themeSystem': return cfg.theme !== 'system';
@@ -96,6 +102,9 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
     onClose();
     switch (id) {
       case 'goHead': ctl?.goHead(); break;
+      case 'branchWindow': if (branch) ctl?.openBranchWindow(branch); break;
+      case 'branchTip': if (branch) ctl?.selectBranch(branch); break;
+      case 'copyBranch': if (branch) ctl?.copyBranch(branch); break;
       case 'openDetail': if (current) ctl?.openCommit(current); break;
       case 'copyId': if (current) actions.copyId(current); break;
       case 'open': actions.pick(); break;
@@ -113,7 +122,9 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
 
   const commandItem = (id: CommandId, hits: number[] = []): Item => {
     const c = COMMANDS.find((x) => x.id === id)!;
-    return { key: 'c:' + id, kind: 'command', title: commandTitle(c), hits, keys: commandKeys(id).slice(0, 1), run: () => runCommand(id) };
+    // Branch commands name the branch they act on.
+    const right = c.group === 'branch' && branch ? branch : undefined;
+    return { key: 'c:' + id, kind: 'command', title: commandTitle(c), hits, right, keys: commandKeys(id).slice(0, 1), run: () => runCommand(id) };
   };
 
   // ---------------------------------------------------------------- commits in the background
@@ -205,7 +216,7 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
       if (items.length) out.push({ id: 'commits', label: t('palette.group.commits'), items });
     }
     return out;
-  }, [query, cfg, ctl, remote, current]);
+  }, [query, cfg, ctl, remote, current, branch]);
 
   const flat = groups.flatMap((g) => g.items);
   const act = Math.min(active, Math.max(0, flat.length - 1));
