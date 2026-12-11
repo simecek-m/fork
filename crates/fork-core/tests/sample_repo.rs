@@ -181,3 +181,30 @@ fn empty_repository() {
     let p = h.next_page(10, &mut |_| {}, &|| false).unwrap();
     assert!(p.rows.is_empty() && p.done);
 }
+
+#[test]
+fn finds_commits_by_message_and_id_prefix() {
+    let tmp = tempfile::tempdir().unwrap();
+    sample(tmp.path());
+    let r = repo::open(tmp.path()).unwrap();
+    let refs = repo::read_refs(&r).unwrap();
+    let never = || false;
+
+    // Message text, case-insensitive, newest first, limited.
+    let found = fork_core::search::find_commits(&r, &refs, "VAT ROUND", 5, &never).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].subject, "Hotfix: correct VAT rounding on invoices");
+
+    // ID prefix.
+    let prefix = &found[0].id[..6];
+    let by_id = fork_core::search::find_commits(&r, &refs, prefix, 5, &never).unwrap();
+    assert!(by_id.iter().any(|c| c.id == found[0].id));
+
+    // Limit and short queries.
+    assert!(fork_core::search::find_commits(&r, &refs, "e", 5, &never).unwrap().is_empty());
+    assert!(fork_core::search::find_commits(&r, &refs, "the", 2, &never).unwrap().len() <= 2);
+
+    // Cancelled before the first commit.
+    let cancelled = fork_core::search::find_commits(&r, &refs, "release", 5, &|| true).unwrap();
+    assert!(cancelled.is_empty());
+}

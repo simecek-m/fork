@@ -1,0 +1,22 @@
+{
+  "$comment": "Shared command table: drives the command palette, shortcut hints in tooltips and the macOS menu (src-tauri/src/menu.rs reads it at compile time). keys: shortcuts shown per platform, the first one is the primary; accel: macOS menu accelerator; menu: menu label when it differs from the title.",
+  "commands": [
+    { "id": "palette", "group": "app", "palette": false, "title": { "cs": "Paleta příkazů…", "en": "Command Palette…" }, "keys": { "win": ["Ctrl+Shift+P", "Ctrl+K"], "mac": ["⇧⌘P", "⌘K"] }, "accel": "Cmd+Shift+P" },
+    { "id": "goBranch", "group": "navigate", "title": { "cs": "Přejít na větev…", "en": "Go to branch…" } },
+    { "id": "goTag", "group": "navigate", "title": { "cs": "Přejít na tag…", "en": "Go to tag…" } },
+    { "id": "goHead", "group": "navigate", "title": { "cs": "Přejít na HEAD", "en": "Go to HEAD" } },
+    { "id": "findCommit", "group": "navigate", "title": { "cs": "Najít commit…", "en": "Find commit…" } },
+    { "id": "openDetail", "group": "commit", "title": { "cs": "Otevřít detail commitu", "en": "Open commit detail" }, "keys": { "win": ["Enter"], "mac": ["↩"] } },
+    { "id": "copyId", "group": "commit", "title": { "cs": "Kopírovat ID commitu", "en": "Copy commit ID" }, "keys": { "win": ["Ctrl+Shift+C"], "mac": ["⇧⌘C"] }, "accel": "Cmd+Shift+C" },
+    { "id": "open", "group": "repo", "title": { "cs": "Otevřít repozitář…", "en": "Open repository…" }, "menu": { "cs": "Otevřít…", "en": "Open…" }, "keys": { "win": ["Ctrl+O"], "mac": ["⌘O"] }, "accel": "Cmd+O" },
+    { "id": "switch", "group": "repo", "title": { "cs": "Přepnout repozitář…", "en": "Switch repository…" } },
+    { "id": "close", "group": "repo", "title": { "cs": "Zavřít repozitář", "en": "Close repository" }, "menu": { "cs": "Zavřít repozitář", "en": "Close Repository" }, "keys": { "win": ["Ctrl+W"], "mac": ["⌘W"] }, "accel": "Cmd+W" },
+    { "id": "reload", "group": "repo", "title": { "cs": "Obnovit", "en": "Reload" }, "keys": { "win": ["F5", "Ctrl+R"], "mac": ["⌘R"] }, "accel": "Cmd+R" },
+    { "id": "themeDark", "group": "app", "title": { "cs": "Motiv: tmavý", "en": "Theme: dark" } },
+    { "id": "themeLight", "group": "app", "title": { "cs": "Motiv: světlý", "en": "Theme: light" } },
+    { "id": "themeSystem", "group": "app", "title": { "cs": "Motiv: podle systému", "en": "Theme: system" } },
+    { "id": "density", "group": "app", "title": { "cs": "Přepnout hustotu řádků", "en": "Toggle row density" } },
+    { "id": "settings", "group": "app", "title": { "cs": "Nastavení…", "en": "Settings…" }, "keys": { "win": ["Ctrl+,"], "mac": ["⌘,"] }, "accel": "Cmd+," },
+    { "id": "about", "group": "app", "title": { "cs": "O aplikaci", "en": "About Fork" }, "menu": { "cs": "O aplikaci Fork", "en": "About Fork" } }
+  ]
+}

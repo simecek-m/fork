@@ -24,6 +24,8 @@ pub struct AppState {
     config: Mutex<Config>,
     session: Mutex<Option<Session>>,
     generation: Arc<AtomicU64>,
+    /// Each palette search bumps this; an older search stops when it sees a newer one.
+    search: Arc<AtomicU64>,
 }
 
 fn now_ms() -> i64 {
@@ -234,6 +236,22 @@ async fn commit_detail(state: State<'_, AppState>, id: String) -> Result<CommitD
     .map_err(|e| e.to_string())?
 }
 
+/// Command palette: commits by ID prefix or message text, in the background.
+/// A newer search cancels the running one.
+#[tauri::command]
+async fn search_commits(state: State<'_, AppState>, query: String, limit: usize) -> Result<Vec<ListCommit>, String> {
+    let (root, refs) = current_root(&state)?;
+    let search = state.search.clone();
+    let me = search.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = Repository::open(&root).map_err(|e| e.message().to_string())?;
+        let cancelled = || search.load(Ordering::SeqCst) != me;
+        fork_core::search::find_commits(&r, &refs, &query, limit.min(50), &cancelled).map_err(|e| e.message().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Unified diff of one file in a commit (expanded inline in the detail).
 #[tauri::command]
 async fn file_diff(state: State<'_, AppState>, id: String, path: String, old_path: Option<String>) -> Result<fork_core::diff::FileDiff, String> {
@@ -391,7 +409,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .manage(AppState { config: Mutex::new(cfg), session: Mutex::new(None), generation: Arc::new(AtomicU64::new(0)) })
+        .manage(AppState { config: Mutex::new(cfg), session: Mutex::new(None), generation: Arc::new(AtomicU64::new(0)), search: Arc::new(AtomicU64::new(0)) })
         .manage(launch::StartPath(Mutex::new(start_path)))
         .manage(launch::UiReady::default())
         .invoke_handler(tauri::generate_handler![
@@ -410,6 +428,7 @@ pub fn run() {
             branch_commits,
             commit_detail,
             file_diff,
+            search_commits,
             version_info,
             open_settings,
             launch::take_start_path,

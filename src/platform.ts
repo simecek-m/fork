@@ -1,10 +1,20 @@
 // Platform differences: window frame, shortcuts (Ctrl / ⌘), settings layout.
+import table from './commands.json';
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const isWin = !isMac;
 
-export const shortcuts = isMac
-  ? { open: '⌘O', close: '⌘W', reload: '⌘R', settings: '⌘,' }
-  : { open: 'Ctrl+O', close: 'Ctrl+W', reload: 'F5', settings: 'Ctrl+,' };
+// Primary shortcuts from the shared command table (src/commands.json).
+const primary = (id: string) => {
+  const c = table.commands.find((x) => x.id === id) as { keys?: { win: string[]; mac: string[] } } | undefined;
+  return (isMac ? c?.keys?.mac[0] : c?.keys?.win[0]) ?? '';
+};
+export const shortcuts = {
+  open: primary('open'),
+  close: primary('close'),
+  reload: primary('reload'),
+  settings: primary('settings'),
+  palette: primary('palette'),
+};
 
 /** Primary modifier: ⌘ on macOS, Ctrl on Windows. */
 export const mod = (e: KeyboardEvent) => (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);

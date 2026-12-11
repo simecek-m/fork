@@ -5,12 +5,13 @@ import {
   api, type Branch, type BranchRelation, type GraphRow, type HistoryPage, type InfoEvent, type ListCommit, type Opened, type RecentEntry,
 } from '../api';
 import { useConfig } from '../appearance';
-import { IconCheck, IconChevron, IconClose, IconFolder, IconFolderPlus, IconReload, IconSliders, IconTag } from '../components/icons';
+import { IconCheck, IconChevron, IconClose, IconFolder, IconFolderPlus, IconReload, IconSearch, IconSliders, IconTag } from '../components/icons';
 import { dateLong, dateShort, loadedAgo } from '../format';
 import { count, num, t } from '../i18n';
 import { isMac, shortcuts } from '../platform';
 import { laneFg, laneHalo, laneVar } from '../tokens';
 import { CommitDialog } from './CommitDialog';
+import type { RepoControl } from './CommandPalette';
 import { GraphCell, RefChip, graphWidth } from './graph';
 import { useRowHeight, useVirtual } from './virtual';
 
@@ -33,6 +34,9 @@ interface Props {
   restore?: ViewState | null;
   /** Filled in by the view so the app can take a snapshot before reloading. */
   snapshot?: { current: (() => ViewState) | null };
+  /** Filled in by the view for the command palette. */
+  control?: { current: RepoControl | null };
+  onPalette?: () => void;
   onOpenPath: (path: string) => void;
   onPick: () => void;
   onClose: () => void;
@@ -41,7 +45,7 @@ interface Props {
 
 type DetailSource = 'graph' | 'list';
 
-export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClose, onReload }: Props) {
+export function RepoView({ opened, restore, snapshot, control, onPalette, onOpenPath, onPick, onClose, onReload }: Props) {
   const { refs, generation } = opened;
   const cfg = useConfig();
   const rowH = useRowHeight();
@@ -292,6 +296,32 @@ export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClos
 
   // ------------------------------------------------------------ repository menu
   const [repoMenu, setRepoMenu] = useState(false);
+
+  if (control) {
+    control.current = {
+      branches: refs.branches,
+      tags: refs.tags,
+      rows: () => rowsRef.current,
+      done: () => done,
+      current: () => detail?.id ?? (focusGraph >= 0 ? rows[focusGraph]?.id : focusList >= 0 ? list[focusList]?.id : null) ?? null,
+      selectBranch: (name) => {
+        const b = refs.branches.find((x) => x.name === name);
+        if (b) pickBranch(b);
+        graphRef.current?.focus();
+      },
+      openCommit: (id) => {
+        openDetail(id, 'graph');
+        revealInGraph(id);
+      },
+      goHead: () => {
+        const b = headName ? refs.branches.find((x) => x.name === headName) : undefined;
+        if (b) pickBranch(b);
+        else if (headTarget) revealInGraph(headTarget);
+        graphRef.current?.focus();
+      },
+      openSwitcher: () => setRepoMenu(true),
+    };
+  }
   const [recent, setRecent] = useState<RecentEntry[]>([]);
   useEffect(() => {
     if (repoMenu) api.listRecent().then(setRecent);
@@ -467,6 +497,12 @@ export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClos
             <h2>{t('history.title')}</h2>
             <span class="muted ellipsis" style={{ fontSize: '12.5px' }}>{totalShown !== null ? t('history.meta', { count: count('plural.commit', totalShown) }) : ''}</span>
             <div style={{ marginLeft: 'auto', alignSelf: 'flex-start', marginTop: '-4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <button type="button" class="reload palette-btn hov" aria-label={t('palette.label')} title={t('palette.buttonTitle', { shortcut: shortcuts.palette })}
+                onClick={onPalette}>
+                <IconSearch size={14} />
+                <span>{t('palette.button')}</span>
+                <kbd class="kbdk">{shortcuts.palette}</kbd>
+              </button>
               <button type="button" class="reload hov" aria-label={t('history.reloadLabel')} onClick={onReload}
                 title={t('history.reloadTitle', { shortcut: shortcuts.reload, loaded: firstDone ? ago.long : t('agoLong.loading') })}>
                 <IconReload size={14} />

@@ -4,12 +4,14 @@ import './styles.css';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { render } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { api, isOpenError, type OpenError, type Opened } from './api';
 import { initAppearance, useConfig } from './appearance';
 import { t } from './i18n';
 import { isMac, mod } from './platform';
+import { CommandPalette, type RepoControl } from './views/CommandPalette';
 import { RepoView, type ViewState } from './views/RepoView';
 import { Welcome } from './views/Welcome';
 
@@ -24,6 +26,30 @@ function App({ startPath }: { startPath: string | null }) {
   // Reload keeps the view: the open view hands over a snapshot, the new one restores it.
   const snapshot = useRef<(() => ViewState) | null>(null);
   const [restore, setRestore] = useState<ViewState | null>(null);
+  // Command palette: focus goes back where it was when the palette closes.
+  const control = useRef<RepoControl | null>(null);
+  const [palette, setPalette] = useState(false);
+  const paletteRef = useRef(false);
+  paletteRef.current = palette;
+  const prevFocus = useRef<HTMLElement | null>(null);
+  const openPalette = useCallback(() => {
+    if (paletteRef.current) return;
+    prevFocus.current = document.activeElement as HTMLElement | null;
+    setPalette(true);
+  }, []);
+  const closePalette = useCallback(() => {
+    setPalette(false);
+    const el = prevFocus.current;
+    setTimeout(() => {
+      if (!document.querySelector('.palette') && el && el.isConnected && document.activeElement === document.body) el.focus();
+    }, 0);
+  }, []);
+  const [toast, setToast] = useState<string | null>(null);
+  const copyId = useCallback(async (id: string) => {
+    await writeText(id).catch(() => navigator.clipboard?.writeText(id));
+    setToast(t('toast.copied'));
+    setTimeout(() => setToast(null), 1600);
+  }, []);
 
   const openPath = useCallback(async (path: string) => {
     if (openedRef.current && openedRef.current.refs.root !== path) setRestore(null);
@@ -87,8 +113,15 @@ function App({ startPath }: { startPath: string | null }) {
   // Shortcuts: Ctrl / ⌘ + O, W, R (F5), comma. On macOS the system menu handles them too.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (document.querySelector('.overlay')) return; // the dialog handles its own keys
       const k = e.key.toLowerCase();
+      // Command palette: Ctrl+Shift+P / ⇧⌘P, also Ctrl+K / ⌘K.
+      if (mod(e) && ((e.shiftKey && k === 'p') || (!e.shiftKey && k === 'k'))) { e.preventDefault(); openPalette(); return; }
+      if (mod(e) && e.shiftKey && k === 'c' && control.current && openedRef.current) {
+        const id = control.current.current();
+        if (id) { e.preventDefault(); copyId(id); }
+        return;
+      }
+      if (document.querySelector('.overlay')) return; // the dialog handles its own keys
       if (mod(e) && k === 'o') { e.preventDefault(); pick(); }
       else if (mod(e) && k === 'w' && openedRef.current) { e.preventDefault(); closeRepo(); }
       else if ((mod(e) && k === 'r') || (!isMac && e.key === 'F5')) { e.preventDefault(); reload(); }
@@ -96,7 +129,7 @@ function App({ startPath }: { startPath: string | null }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pick, closeRepo, reload]);
+  }, [pick, closeRepo, reload, openPalette, copyId]);
 
   // System menu on macOS.
   useEffect(() => {
@@ -107,6 +140,11 @@ function App({ startPath }: { startPath: string | null }) {
         if (openedRef.current) closeRepo();
         else getCurrentWindow().close();
       } else if (id === 'reload') reload();
+      else if (id === 'palette') openPalette();
+      else if (id === 'copyId') {
+        const c = openedRef.current && control.current?.current();
+        if (c) copyId(c);
+      }
       else if (id.startsWith('recent:')) {
         const i = Number(id.slice(7));
         const r = cfg?.recent[i];
@@ -116,7 +154,7 @@ function App({ startPath }: { startPath: string | null }) {
     return () => {
       un.then((f) => f());
     };
-  }, [pick, closeRepo, reload, openPath, cfg]);
+  }, [pick, closeRepo, reload, openPath, cfg, openPalette, copyId]);
 
   // A folder from a second launch (`fork <path>`) or from the OS opens in this window.
   useEffect(() => {
@@ -136,11 +174,20 @@ function App({ startPath }: { startPath: string | null }) {
   }, []);
 
   if (!cfg) return null;
+  const overlays = (
+    <>
+      {palette && (
+        <CommandPalette ctl={opened ? control.current : null} cfg={cfg} onClose={closePalette}
+          actions={{ pick, closeRepo, reload, copyId }} />
+      )}
+      {toast && <div class="toast app-toast" role="status">{toast}</div>}
+    </>
+  );
   if (opened) {
-    return <RepoView key={opened.generation} opened={opened} restore={restore} snapshot={snapshot} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} />;
+    return <>{overlays}<RepoView control={control} onPalette={openPalette} key={opened.generation} opened={opened} restore={restore} snapshot={snapshot} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} /></>;
   }
   if (busy && startPath && !error) return <div style={{ height: '100%', background: 'var(--ground)' }} />;
-  return <Welcome error={error} busy={busy} onOpen={openPath} onPick={pick} recentVersion={recentVersion} />;
+  return <>{overlays}<Welcome error={error} busy={busy} onOpen={openPath} onPick={pick} recentVersion={recentVersion} /></>;
 }
 
 initAppearance().then(async (cfg) => {

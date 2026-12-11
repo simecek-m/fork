@@ -11,6 +11,7 @@ pub mod graph;
 pub mod history;
 pub mod model;
 pub mod repo;
+pub mod search;
 
 pub use error::OpenError;
 pub use git2;

@@ -82,6 +82,16 @@ Binary files and files over 4 MB show a note instead, diffs longer than 5,000 li
 Settings › Appearance › Commit detail can switch it to a non-modal inspector on the right: the lists stay
 usable and the inspector follows the commit focused with the arrow keys.
 
+**Command palette**: Ctrl+Shift+P / ⇧⌘P (also Ctrl+K / ⌘K), the Search button in the History header or
+View › Command Palette… on macOS. One search over commands, branches, tags and commits, case- and
+diacritics-insensitive with fuzzy matching; `>` limits it to commands, `@` to branches and tags, `#` to commits.
+Commits are found by ID prefix or message text from 2 characters (at most 5, searched in the background in large
+repositories). An empty search shows the 3 most recently used commands, then all available ones. A branch is
+selected (no checkout), a tag or commit opens its detail. Commands: go to branch / tag / HEAD, find commit, open
+detail, copy ID (Ctrl+Shift+C / ⇧⌘C), open / switch / close / reload repository, theme, row density, settings,
+about. None of them changes the repository. Titles, shortcuts and macOS menu labels come from one table,
+[`src/commands.json`](src/commands.json).
+
 **Welcome screen**: Choose folder… (native dialog), folder drag and drop, recent repositories (max. 10).
 The repository is found from a subfolder too (`.git` as a folder or a file). Errors (not a repository, no
 permission, bare repository, corrupted repository) are shown inline above the drop zone. A missing folder in
@@ -98,8 +108,8 @@ General (language, date format, page size, on startup, clearing recent repositor
 About (version, copying version info including OS and git, third-party licenses).
 Stored in `%APPDATA%\cz.fork.app\config.json` or `~/Library/Application Support/cz.fork.app/config.json`.
 
-**Shortcuts**: Windows: Ctrl+O, F5 (also Ctrl+R), Ctrl+W, Ctrl+,. macOS: ⌘O, ⌘R, ⌘W, ⌘, from the system menu
-(Fork, File with Recent, Edit, View, Window, Help).
+**Shortcuts**: Windows: Ctrl+O, F5 (also Ctrl+R), Ctrl+W, Ctrl+,, Ctrl+Shift+P (Ctrl+K), Ctrl+Shift+C. macOS: ⌘O, ⌘R,
+⌘W, ⌘,, ⇧⌘P (⌘K), ⇧⌘C from the system menu (Fork, File with Recent, Edit, View, Window, Help).
 
 **Accessibility**: the whole window can be operated with the keyboard (lists with arrow keys, Enter opens
 the detail), graph rows have a screen reader label ("Commit … on branch …").

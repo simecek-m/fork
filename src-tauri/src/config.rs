@@ -30,6 +30,8 @@ pub struct Config {
     /// "last" | "welcome"
     pub on_startup: String,
     pub recent: Vec<RecentRepo>,
+    /// Command palette: IDs of the most recently used commands (newest first, max 3).
+    pub recent_commands: Vec<String>,
     /// Saved values per repository (key = root path).
     pub repos: HashMap<String, RepoPrefs>,
 }
@@ -46,6 +48,7 @@ impl Default for Config {
             page_size: 2000,
             on_startup: "last".into(),
             recent: Vec::new(),
+            recent_commands: Vec::new(),
             repos: HashMap::new(),
         }
     }

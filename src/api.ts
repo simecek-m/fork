@@ -37,6 +37,8 @@ export interface Config {
   pageSize: number;
   onStartup: 'last' | 'welcome';
   recent: RecentRepo[];
+  /** Command palette: most recently used command IDs (newest first). */
+  recentCommands: string[];
   repos: Record<string, RepoPrefs>;
 }
 export type OpenErrorKind = 'missing' | 'notARepository' | 'permissionDenied' | 'bare' | 'corrupt' | 'other';
@@ -65,6 +67,8 @@ export const api = {
   closeRepo: () => invoke<void>('close_repo'),
   branchCommits: (tip: string, skip: number, limit: number) => invoke<ListCommit[]>('branch_commits', { tip, skip, limit }),
   commitDetail: (id: string) => invoke<CommitDetail>('commit_detail', { id }),
+  /** Palette search over all commits (ID prefix or message); a newer call cancels the running one. */
+  searchCommits: (query: string, limit: number) => invoke<ListCommit[]>('search_commits', { query, limit }),
   fileDiff: (id: string, path: string, oldPath: string | null) => invoke<FileDiff>('file_diff', { id, path, oldPath }),
   versionInfo: () => invoke<VersionInfo>('version_info'),
   openSettings: (section?: string) => invoke<void>('open_settings', { section: section ?? null }),
