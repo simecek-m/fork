@@ -66,6 +66,8 @@ the branch or repository cancels any running load.
 **Commit detail**: a modal dialog centered in the window on both platforms: full message, full ID
 with copy, author and e-mail, author and commit dates (when they differ), clickable parents, branches and
 tags containing the commit, changed files with +/−. Esc closes it, arrow keys move to adjacent commits.
+Clicking a file (or Enter on it) expands its diff inline: hunk headers, old and new line numbers, +/− colours.
+Binary files and files over 4 MB show a note instead, diffs longer than 5,000 lines are cut off.
 
 **Welcome screen**: Choose folder… (native dialog), folder drag and drop, recent repositories (max. 10).
 The repository is found from a subfolder too (`.git` as a folder or a file). Errors (not a repository, no
@@ -91,7 +93,6 @@ the detail), graph rows have a screen reader label ("Commit … on branch …").
 
 ## Not implemented yet (marked "later" / "optional" in the design)
 
-- file diffs in the commit detail (only the file list and line counts),
 - watching `.git` with a file watcher (reload with the Reload button),
 - on-disk graph cache,
 - inspector on the right as a non-modal alternative to the detail,

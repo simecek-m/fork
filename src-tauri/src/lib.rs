@@ -233,6 +233,18 @@ async fn commit_detail(state: State<'_, AppState>, id: String) -> Result<CommitD
     .map_err(|e| e.to_string())?
 }
 
+/// Unified diff of one file in a commit (expanded inline in the detail).
+#[tauri::command]
+async fn file_diff(state: State<'_, AppState>, id: String, path: String, old_path: Option<String>) -> Result<fork_core::diff::FileDiff, String> {
+    let (root, _) = current_root(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let r = Repository::open(&root).map_err(|e| e.message().to_string())?;
+        fork_core::diff::file_diff(&r, &id, &path, old_path.as_deref()).map_err(|e| e.message().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 // ---------------------------------------------------------------- app
 
 #[derive(Serialize)]
@@ -396,6 +408,7 @@ pub fn run() {
             close_repo,
             branch_commits,
             commit_detail,
+            file_diff,
             version_info,
             open_settings,
             launch::take_start_path,

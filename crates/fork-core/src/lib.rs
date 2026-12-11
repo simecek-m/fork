@@ -4,6 +4,7 @@
 //! ahead/behind and commit detail. The core never modifies the repository.
 
 pub mod detail;
+pub mod diff;
 pub mod error;
 pub mod graph;
 pub mod history;

@@ -2,10 +2,10 @@
 // Esc closes it; up/down arrows switch to neighbouring commits without closing.
 import { writeText } from '@tauri-apps/plugin-clipboard-manager';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, type CommitDetail } from '../api';
-import { IconClose } from '../components/icons';
+import { api, type ChangedFile, type CommitDetail, type FileDiff } from '../api';
+import { IconChevron, IconClose } from '../components/icons';
 import { dateWithZone } from '../format';
-import { count, t } from '../i18n';
+import { count, num, t } from '../i18n';
 import { laneFg, laneHalo, laneVar } from '../tokens';
 
 export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep }: {
@@ -19,6 +19,16 @@ export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep
   const [d, setD] = useState<CommitDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Files whose diff is expanded (key = path); reset when the commit changes.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  useEffect(() => setOpen(new Set()), [id]);
+  const toggle = (path: string) =>
+    setOpen((o) => {
+      const n = new Set(o);
+      if (n.has(path)) n.delete(path);
+      else n.add(path);
+      return n;
+    });
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -125,22 +135,31 @@ export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep
               </div>
               {shown.files.length > 0 && (
                 <div class="well" style={{ overflow: 'hidden' }}>
-                  {shown.files.map((f) => (
-                    <div class="file-row" key={f.path + f.kind}>
-                      <span style={{ width: '18px', textAlign: 'center', fontSize: '11px', fontWeight: 700, color: f.kind === 'A' ? 'var(--add)' : f.kind === 'D' ? 'var(--del)' : 'var(--muted)' }}>{f.kind}</span>
-                      <span class="mono ellipsis selectable" style={{ flex: 1, minWidth: 0, fontSize: '12px' }} title={f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}>
-                        {f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
-                      </span>
-                      {f.binary ? (
-                        <span class="muted" style={{ fontSize: '12px' }}>{t('detail.binary')}</span>
-                      ) : (
-                        <>
-                          <span class="mono" style={{ minWidth: '32px', textAlign: 'right', fontSize: '12px', color: 'var(--add)' }}>+{f.additions}</span>
-                          <span class="mono" style={{ minWidth: '32px', textAlign: 'right', fontSize: '12px', color: 'var(--del)' }}>−{f.deletions}</span>
-                        </>
-                      )}
-                    </div>
-                  ))}
+                  {shown.files.map((f) => {
+                    const expanded = open.has(f.path);
+                    const diffId = `diff-${f.path}`;
+                    return (
+                      <>
+                        <button type="button" class="file-row" key={f.path + f.kind} aria-expanded={expanded} aria-controls={expanded ? diffId : undefined}
+                          onClick={() => toggle(f.path)} title={t(expanded ? 'detail.hideDiff' : 'detail.showDiff')}>
+                          <IconChevron size={12} class="chev" />
+                          <span style={{ width: '18px', textAlign: 'center', fontSize: '11px', fontWeight: 700, color: f.kind === 'A' ? 'var(--add)' : f.kind === 'D' ? 'var(--del)' : 'var(--muted)' }}>{f.kind}</span>
+                          <span class="mono ellipsis" style={{ flex: 1, minWidth: 0, fontSize: '12px' }}>
+                            {f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}
+                          </span>
+                          {f.binary ? (
+                            <span class="muted" style={{ fontSize: '12px' }}>{t('detail.binary')}</span>
+                          ) : (
+                            <>
+                              <span class="mono" style={{ minWidth: '32px', textAlign: 'right', fontSize: '12px', color: 'var(--add)' }}>+{f.additions}</span>
+                              <span class="mono" style={{ minWidth: '32px', textAlign: 'right', fontSize: '12px', color: 'var(--del)' }}>−{f.deletions}</span>
+                            </>
+                          )}
+                        </button>
+                        {expanded && <DiffView key={diffId} domId={diffId} commit={shown.id} file={f} />}
+                      </>
+                    );
+                  })}
                   {shown.fileCount > shown.files.length && (
                     <div class="file-row muted">{t('detail.filesMore', { count: count('plural.file', shown.fileCount - shown.files.length) })}</div>
                   )}
@@ -155,6 +174,54 @@ export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep
           <button type="button" class="btn primary" onClick={onClose}>{t('detail.closeBtn')}</button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Inline unified diff of one file: hunk headers, old/new line numbers, +/− colouring. */
+function DiffView({ commit, file, domId }: { commit: string; file: ChangedFile; domId: string }) {
+  const [d, setD] = useState<FileDiff | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.fileDiff(commit, file.path, file.oldPath).then((x) => live && setD(x)).catch((e) => live && setErr(String(e)));
+    return () => {
+      live = false;
+    };
+  }, [commit, file.path]);
+
+  let body: preact.ComponentChildren;
+  if (err) body = <div class="note">{err}</div>;
+  else if (!d) body = <div class="note">{t('diff.loading')}</div>;
+  else if (d.binary || file.binary) body = <div class="note">{t('diff.binary')}</div>;
+  else if (d.tooLarge) body = <div class="note">{t('diff.tooLarge')}</div>;
+  else if (!d.hunks.length) body = <div class="note">{t('diff.empty')}</div>;
+  else
+    body = (
+      <>
+        <table class="selectable">
+          <tbody>
+            {d.hunks.map((h, hi) => (
+              <>
+                <tr class="hunk" key={'h' + hi}><td class="no" /><td class="no" /><td class="sign" /><td>{h.header}</td></tr>
+                {h.lines.map((l, li) => (
+                  <tr key={hi + ':' + li} class={l.kind === '+' ? 'add' : l.kind === '-' ? 'del' : l.kind === '\\' ? 'eof' : undefined}>
+                    <td class="no">{l.oldNo ?? ''}</td>
+                    <td class="no">{l.newNo ?? ''}</td>
+                    <td class="sign">{l.kind === '\\' ? '' : l.kind === ' ' ? '' : l.kind === '-' ? '−' : '+'}</td>
+                    <td>{l.kind === '\\' ? t('diff.noNewline') : l.text}</td>
+                  </tr>
+                ))}
+              </>
+            ))}
+          </tbody>
+        </table>
+        {d.truncated && <div class="note">{t('diff.truncated', { shown: num(d.hunks.reduce((n, h) => n + h.lines.length, 0)), total: num(d.totalLines) })}</div>}
+      </>
+    );
+  return (
+    <div id={domId} class="diff" role="region" aria-label={t('diff.label', { path: file.path })} tabIndex={0}>
+      {body}
     </div>
   );
 }

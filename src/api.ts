@@ -20,6 +20,9 @@ export interface CommitDetail {
   id: string; short: string; subject: string; body: string; author: Person; committer: Person;
   parents: string[]; branches: string[]; tags: string[]; files: ChangedFile[]; fileCount: number; additions: number; deletions: number;
 }
+export interface DiffLine { kind: '+' | '-' | ' ' | '\\'; oldNo: number | null; newNo: number | null; text: string }
+export interface Hunk { header: string; lines: DiffLine[] }
+export interface FileDiff { path: string; binary: boolean; tooLarge: boolean; truncated: boolean; totalLines: number; hunks: Hunk[] }
 export interface BranchRelation { name: string; base: string | null; ahead: number; behind: number }
 export interface RecentRepo { path: string; name: string; branch: string | null; opened: number }
 export interface RecentEntry extends RecentRepo { exists: boolean }
@@ -61,6 +64,7 @@ export const api = {
   closeRepo: () => invoke<void>('close_repo'),
   branchCommits: (tip: string, skip: number, limit: number) => invoke<ListCommit[]>('branch_commits', { tip, skip, limit }),
   commitDetail: (id: string) => invoke<CommitDetail>('commit_detail', { id }),
+  fileDiff: (id: string, path: string, oldPath: string | null) => invoke<FileDiff>('file_diff', { id, path, oldPath }),
   versionInfo: () => invoke<VersionInfo>('version_info'),
   openSettings: (section?: string) => invoke<void>('open_settings', { section: section ?? null }),
   /** Folder passed on the command line (`fork <path>`), returned once. */

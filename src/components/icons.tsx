@@ -1,10 +1,10 @@
 // Icons from the design (stroke 1.8–2.4, round caps).
-type P = { size?: number; color?: string; width?: number; dashed?: boolean };
+type P = { size?: number; color?: string; width?: number; dashed?: boolean; class?: string };
 const FOLDER = 'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z';
 
-const Svg = ({ size = 16, color = 'currentColor', width = 1.8, d, extra, dashed }: P & { d: string; extra?: preact.ComponentChildren }) => (
+const Svg = ({ size = 16, color = 'currentColor', width = 1.8, d, extra, dashed, class: cls }: P & { d: string; extra?: preact.ComponentChildren }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} stroke-width={width} stroke-linecap="round" stroke-linejoin="round"
-    stroke-dasharray={dashed ? '3 2.5' : undefined} aria-hidden="true" style={{ flex: `0 0 ${size}px` }}>
+    stroke-dasharray={dashed ? '3 2.5' : undefined} aria-hidden="true" class={cls} style={{ flex: `0 0 ${size}px` }}>
     <path d={d} />
     {extra}
   </svg>
