@@ -157,6 +157,29 @@ pub struct HistoryPage {
     pub loaded: usize,
 }
 
+/// One changed path in the working copy, as `git status` lists it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkingFile {
+    pub path: String,
+    /// Original path of a rename.
+    pub old_path: Option<String>,
+    /// A added, M modified, D deleted, R renamed, T type changed, U conflicted, ? untracked.
+    pub kind: String,
+    /// The change is in the index (staged).
+    pub staged: bool,
+}
+
+/// Changes in the working copy (read-only view; nothing is staged or reverted).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkingStatus {
+    /// At most `limit` files, sorted by path.
+    pub files: Vec<WorkingFile>,
+    /// All changed paths, also those over the limit.
+    pub total: usize,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListCommit {
@@ -167,8 +190,8 @@ pub struct ListCommit {
     pub time: i64,
 }
 
-/// Commits of one branch for the branch window: the ones only this branch has
-/// (newest first), then a page of the ones it shares with its base.
+/// Commits of one branch: the ones only this branch has (newest first), then a
+/// page of the ones it shares with its base.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BranchLog {

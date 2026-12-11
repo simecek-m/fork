@@ -180,6 +180,63 @@ pub fn dirty_count(repo: &Repository) -> Result<usize, git2::Error> {
     Ok(repo.statuses(Some(&mut opts))?.len())
 }
 
+/// Changed paths in the working copy, the same set `dirty_count` counts
+/// (untracked folders as one entry). At most `limit` files are listed.
+pub fn working_status(repo: &Repository, limit: usize) -> Result<WorkingStatus, git2::Error> {
+    use git2::Status;
+    let mut opts = StatusOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(false)
+        .include_ignored(false)
+        .exclude_submodules(true)
+        .renames_head_to_index(true)
+        .update_index(false);
+    let statuses = repo.statuses(Some(&mut opts))?;
+    let mut files: Vec<WorkingFile> = statuses
+        .iter()
+        .map(|e| {
+            let s = e.status();
+            let kind = if s.is_conflicted() {
+                "U"
+            } else if s.contains(Status::WT_NEW) {
+                "?"
+            } else if s.intersects(Status::INDEX_NEW) {
+                "A"
+            } else if s.intersects(Status::INDEX_DELETED | Status::WT_DELETED) {
+                "D"
+            } else if s.intersects(Status::INDEX_RENAMED | Status::WT_RENAMED) {
+                "R"
+            } else if s.intersects(Status::INDEX_TYPECHANGE | Status::WT_TYPECHANGE) {
+                "T"
+            } else {
+                "M"
+            };
+            let staged = s.intersects(Status::INDEX_NEW | Status::INDEX_MODIFIED | Status::INDEX_DELETED | Status::INDEX_RENAMED | Status::INDEX_TYPECHANGE);
+            let rename = e.head_to_index().filter(|_| kind == "R");
+            let old_path = rename.as_ref().and_then(|d| d.old_file().path()).map(|p| p.to_string_lossy().replace('\\', "/"));
+            let path = rename
+                .and_then(|d| d.new_file().path())
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .or_else(|| e.path().map(str::to_string))
+                .unwrap_or_default();
+            WorkingFile { path, old_path, kind: kind.to_string(), staged }
+        })
+        .collect();
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let total = files.len();
+    files.truncate(limit);
+    Ok(WorkingStatus { files, total })
+}
+
+/// The commit where a branch left its base: the newest commit both reach.
+pub fn fork_point(repo: &Repository, tip: &str, base: &str) -> Result<Option<String>, git2::Error> {
+    match repo.merge_base(Oid::from_str(tip)?, Oid::from_str(base)?) {
+        Ok(oid) => Ok(Some(oid.to_string())),
+        Err(e) if e.code() == ErrorCode::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// A branch's relation to the branch it was created from. Base candidates: main/master,
 /// then dev/develop – the one with the fewest commits ahead wins (the closest fork point).
 pub fn relations(repo: &Repository, refs: &RepoRefs) -> Vec<BranchRelation> {

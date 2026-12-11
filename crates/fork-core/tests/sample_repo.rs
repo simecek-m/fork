@@ -210,6 +210,33 @@ fn finds_commits_by_message_and_id_prefix() {
 }
 
 #[test]
+fn working_status_lists_changes_and_fork_point_is_the_merge_base() {
+    let tmp = tempfile::tempdir().unwrap();
+    sample(tmp.path());
+    let r = repo::open(tmp.path()).unwrap();
+    // The sample leaves README.md changed and notes.txt untracked.
+    assert_eq!(repo::working_status(&r, 100).unwrap().total, 2);
+    std::fs::remove_file(tmp.path().join("package.json")).unwrap();
+    std::fs::write(tmp.path().join("staged.txt"), "staged\n").unwrap();
+    git(tmp.path(), &["add", "staged.txt"], "2026-12-10T10:00:00");
+    let st = repo::working_status(&r, 100).unwrap();
+    let got: Vec<_> = st.files.iter().map(|f| (f.path.as_str(), f.kind.as_str(), f.staged)).collect();
+    assert_eq!(got, [("README.md", "M", false), ("notes.txt", "?", false), ("package.json", "D", false), ("staged.txt", "A", true)]);
+    assert_eq!(st.total, repo::dirty_count(&r).unwrap());
+    let cut = repo::working_status(&r, 2).unwrap();
+    assert_eq!((cut.files.len(), cut.total), (2, 4));
+
+    // feature/login left dev at "Show the vehicle detail icon in dark mode".
+    let refs = repo::read_refs(&r).unwrap();
+    let tip = |n: &str| refs.branches.iter().find(|b| b.name == n).unwrap().tip.clone();
+    let fp = repo::fork_point(&r, &tip("feature/login"), &tip("dev")).unwrap().unwrap();
+    let c = r.find_commit(fork_core::git2::Oid::from_str(&fp).unwrap()).unwrap();
+    assert_eq!(c.summary(), Some("Show the vehicle detail icon in dark mode"));
+    // A merged branch's fork point is its own tip.
+    assert_eq!(repo::fork_point(&r, &tip("fix/null-token"), &tip("dev")).unwrap(), Some(tip("fix/null-token")));
+}
+
+#[test]
 fn branch_log_splits_unique_and_shared_commits() {
     let tmp = tempfile::tempdir().unwrap();
     sample(tmp.path());
