@@ -208,7 +208,6 @@ function WorkingView({ refs, dirty }: Props) {
       <div class="dp-title">
         <IconWorking size={16} color="var(--muted)" />
         <h3>{t('panel.workingCopy')}</h3>
-        <span class="ref head-chip">HEAD</span>
       </div>
       <div class="dgrid">
         <span class="muted">{t('wcp.branch')}</span>

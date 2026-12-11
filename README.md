@@ -57,21 +57,23 @@ width the panel hides and opens over the graph when a commit or the working copy
 beside it closes it). The sidebar and the Author, ID and When columns can be resized (drag, or the arrow keys
 on a column handle; double-click restores the default) and are saved per repository.
 
-**Repository card** (top left): the repository name and "synced 2 min ago" (the exact time in a tooltip, the
+**Sidebar**: one flat list with the same hover tint on every row and no filled cards.
+
+**Repository card** (top left, no fill or border): a folder tile, the repository name and "synced 2 min ago" (the exact time in a tooltip, the
 folder in the card's tooltip). The icon button on its right reloads; a click anywhere else opens the repository
 menu (recent repositories, Open another folder…, Close repository), keyboard operable. Settings is the only link
 at the bottom of the sidebar.
 
-**Working copy**: its own row at the top of the sidebar (HEAD, the checked-out branch, the number of changes)
-and the first node of the graph, a dashed hollow dot joined by a dashed line to the HEAD commit. Selecting it
+**Working copy**: its own section under the repository card (a dashed ring in the HEAD lane colour, the
+checked-out branch, "2 uncommitted changes" and a HEAD chip) and the first node of the graph, a dashed hollow dot joined by a dashed line to the HEAD commit. Selecting it
 shows the changed files as `git status` lists them (kind, staged), read-only. The HEAD label appears only
 there and on the HEAD commit in the graph.
 
-**Branches**: one 36 px row each; a prefix such as `feature/` is muted, and the right side shows ↑ ahead / ↓ behind
-against the base branch (main, or dev when it is closer; +/− now only count changed lines). The checked-out
-branch has a 6 px bar in its lane colour on a neutral tint, in place of its dot. A left click **focuses** the
+**Branches**: identical 36 px rows: a dot in the lane colour, the name with a muted prefix such as `feature/`
+(bold for the checked-out branch), and on the right ↑ ahead ↓ behind against the base branch (main, or dev when
+it is closer), "base" for a base branch or "merged" when the branch has no commits of its own. A left click **focuses** the
 branch: the whole graph stays, commits outside the branch are dimmed, the branch's own commits are bold and the
-commit where it left its base is labelled "forked from dev". A focus chip appears in the History header; a second
+commit where it left its base is labelled "forked from dev". The focused row gets a neutral tint and a chip in the lane colour with "others dimmed" appears in the History header; a second
 click on the branch, × on the chip or Esc clears the focus. Nothing about the focus is saved. The detail panel
 then shows the branch: its base, ↑/↓, tip, fork point and its own commits.
 
@@ -81,7 +83,7 @@ checked-out one).
 
 **History header**: 40 px, the title, the focus chip, and on the right only the command palette button
 (⌘ icon and its shortcut). The **When** column shows "today 09:42", "yesterday 16:05", older commits the date
-only; the exact time is in the row tooltip and the detail. Commit IDs are one muted colour; the lane shows the branch.
+only, the working copy "now"; the exact time is in the row tooltip and the detail. Commit IDs are one muted colour; the lane shows the branch.
 
 **Graph**: 36 px rows (29 px in compact density), one lane = one branch, colors by kind
 (main blue, dev pink, feature green, fix orange, others cyclically); main and dev have fixed lanes

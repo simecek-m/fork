@@ -6,11 +6,11 @@ import {
   api, type Branch, type BranchInfo, type BranchRelation, type GraphRow, type HistoryPage, type InfoEvent, type Opened, type RecentEntry,
 } from '../api';
 import { useConfig } from '../appearance';
-import { IconCheck, IconClose, IconCmdKey, IconCopy, IconFolder, IconFolderPlus, IconReload, IconSliders, IconTag, IconTarget, IconWorking } from '../components/icons';
+import { IconCheck, IconClose, IconCmdKey, IconCopy, IconFolder, IconFolderPlus, IconReload, IconSliders, IconTag, IconTarget } from '../components/icons';
 import { dateLong, loadedAgo, when } from '../format';
 import { count, num, t } from '../i18n';
 import { isMac, isWin, shortcuts } from '../platform';
-import { laneHalo, laneVar } from '../tokens';
+import { laneFg, laneHalo, laneVar } from '../tokens';
 import type { RepoControl } from './CommandPalette';
 import { BranchName, DetailPanel, type Sel } from './DetailPanel';
 import { GraphCell, RefChip, graphWidth, laneX } from './graph';
@@ -19,7 +19,7 @@ import { WindowControls } from './WindowControls';
 
 const SIDE_DEFAULT = 256;
 /** Default widths of the Author, ID and When columns. */
-const COLS_DEFAULT = { author: 140, id: 76, when: 112 };
+const COLS_DEFAULT = { author: 132, id: 76, when: 92 };
 const COL_MIN = 56;
 const COL_MAX = 360;
 const PANEL_W = 372;
@@ -377,6 +377,15 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   const headColumn = headRow?.column ?? 0;
   const headColor = headRow ? colorOf(headRow.lane) : headBranch?.color ?? 0;
   const changes = dirty === null ? '…' : dirty ? count('plural.change', dirty) : t('wc.clean');
+  const uncommitted = dirty === null ? '…' : dirty ? count('plural.uncommitted', dirty) : t('wc.clean');
+  /** Right side of a branch row: ↑ahead ↓behind against its base, "base" for a base branch, "merged" when nothing is its own. */
+  const relLabel = (name: string) => {
+    const r = relations.get(name);
+    if (!r) return '';
+    if (!r.base) return [...relations.values()].some((x) => x.base === name) ? t('side.base') : '';
+    if (r.ahead === 0) return r.behind > 0 ? t('side.merged') : '';
+    return `↑${num(r.ahead)}${r.behind > 0 ? ` ↓${num(r.behind)}` : ''}`;
+  };
 
   const synced = firstDone ? t('repo.synced', { ago: ago.short }) : t('ago.loading');
   const syncedTitle = firstDone ? t('repo.syncedAt', { time: dateLong(Math.floor(loadedAt / 1000)) }) : t('agoLong.loading');
@@ -436,15 +445,15 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
         <nav aria-label={t('side.label')} class="side" style={{ width: `${sideW}px` }}>
           <div class="side-head" data-tauri-drag-region>
             {isMac && <div class="side-top-mac" data-tauri-drag-region />}
-            <div class="repo-card" title={refs.root}>
-              <button type="button" class="repo-btn" aria-haspopup="menu" aria-expanded={repoMenu} onClick={() => setRepoMenu(!repoMenu)}>
+            <div class="repo-card">
+              <button type="button" class="repo-btn row-hover" title={refs.root} aria-haspopup="menu" aria-expanded={repoMenu} onClick={() => setRepoMenu(!repoMenu)}>
                 <span class="repo-icon"><IconFolder size={15} color="var(--accent)" width={1.9} /></span>
                 <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.25 }}>
                   <span class="head ellipsis" style={{ fontSize: '13.5px', fontWeight: 700 }}>{refs.name}</span>
                   <span class="muted ellipsis" style={{ fontSize: '11px' }} title={syncedTitle} role="status">{synced}</span>
                 </span>
               </button>
-              <button type="button" class="icon-btn flat hov" aria-label={t('repo.reload', { shortcut: shortcuts.reload })}
+              <button type="button" class="icon-btn flat row-hover repo-reload" aria-label={t('repo.reload', { shortcut: shortcuts.reload })}
                 title={t('repo.reload', { shortcut: shortcuts.reload })} onClick={onReload}>
                 <IconReload size={14} />
               </button>
@@ -455,52 +464,54 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
                 onPick={() => { setRepoMenu(false); onPick(); }}
                 onCloseRepo={() => { setRepoMenu(false); onClose(); }} />
             )}
+            {off === 1 && (
+              <>
+                <div class="side-label">{t('side.workingCopy')}</div>
+                <button type="button" class={'wc-row row-hover' + (sel?.kind === 'wc' ? ' on' : '')} aria-pressed={sel?.kind === 'wc'}
+                  aria-label={t('wc.rowLabel', { branch: headName, changes })} title={t('wc.rowLabel', { branch: headName, changes })}
+                  onClick={() => { setSel({ kind: 'wc' }); if (graphRef.current) graphRef.current.scrollTop = 0; }}>
+                  <span class="wc-ring" style={{ borderColor: laneVar(headColor) }} />
+                  <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', lineHeight: 1.3 }}>
+                    <span class="ellipsis wc-branch"><BranchName name={headName} /></span>
+                    <span class="ellipsis muted wc-sub">{uncommitted}</span>
+                  </span>
+                  <span class="head-chip">HEAD</span>
+                </button>
+              </>
+            )}
           </div>
           <div class="side-scroll">
-            {off === 1 && (
-              <button type="button" class={'sb-row wc-row row-hover' + (sel?.kind === 'wc' ? ' on' : '')} aria-pressed={sel?.kind === 'wc'}
-                aria-label={t('wc.rowLabel', { branch: headName, changes })} title={t('wc.rowLabel', { branch: headName, changes })}
-                onClick={() => { setSel({ kind: 'wc' }); if (graphRef.current) graphRef.current.scrollTop = 0; }}>
-                <IconWorking size={14} color="var(--muted)" />
-                <span class="ref head-chip">HEAD</span>
-                <span class="ellipsis" style={{ flex: 1, minWidth: 0 }}><BranchName name={headName} /></span>
-                <span class="sb-right">{dirty ? num(dirty) : ''}</span>
-              </button>
-            )}
-            <div class="section-label side-label">{t('side.branches')}</div>
+            <div class="side-sec">
+            <div class="side-label">{t('side.branches')}</div>
             {refs.branches.length === 0 && <div class="muted side-empty">{t('side.noBranches')}</div>}
             {refs.branches.map((b) => {
-              const r = relations.get(b.name);
               const on = focus === b.name;
               return (
                 <button type="button" key={b.name} data-branch={b.name}
-                  class={'sb-row branch' + (b.isHead ? ' head' : '') + (on ? ' on' : ' row-hover') + (branchMenu?.name === b.name ? ' ctx' : '')}
-                  style={{ ['--bar' as string]: laneVar(b.color) }}
+                  class={'sb-row branch row-hover' + (b.isHead || on ? ' strong' : '') + (on ? ' on' : '') + (branchMenu?.name === b.name ? ' ctx' : '')}
                   title={relTip(b)} aria-pressed={on} aria-haspopup="menu" aria-keyshortcuts="Shift+F10"
                   onClick={() => focusBranch(b.name, true)}
                   onKeyDown={keyBranch(b)}
                   onContextMenu={(e) => { e.preventDefault(); setBranchMenu({ name: b.name, x: e.clientX, y: e.clientY }); }}>
-                  <span class="dot8" style={{ background: laneVar(b.color), boxShadow: `0 0 0 3px ${laneHalo(b.color)}` }} />
-                  <span class="ellipsis" style={{ flex: 1, minWidth: 0 }}><BranchName name={b.name} /></span>
-                  {r && r.base && (r.ahead > 0 || r.behind > 0) && (
-                    <span class="sb-right" aria-hidden="true">
-                      {r.ahead > 0 && <span>↑{num(r.ahead)}</span>}
-                      {r.behind > 0 && <span>↓{num(r.behind)}</span>}
-                    </span>
-                  )}
+                  <span class="dot8" style={{ background: laneVar(b.color) }} />
+                  <span class="ellipsis sb-name"><BranchName name={b.name} /></span>
+                  <span class="sb-right" aria-hidden="true">{relLabel(b.name)}</span>
                 </button>
               );
             })}
-            <div class="section-label side-label">{t('side.tags')}</div>
+            </div>
+            <div class="side-sec">
+            <div class="side-label">{t('side.tags')}</div>
             {refs.tags.length === 0 && <div class="muted side-empty">{t('side.noTags')}</div>}
             {refs.tags.map((g) => (
-              <button type="button" key={g.name} class={'sb-row row-hover' + (sel?.kind === 'commit' && sel.id === g.target ? ' picked' : '')}
+              <button type="button" key={g.name} class={'sb-row tag-row row-hover' + (sel?.kind === 'commit' && sel.id === g.target ? ' picked' : '')}
                 onClick={() => revealInGraph(g.target, true)} title={g.name}>
-                <IconTag size={13} color="var(--muted)" />
-                <span class="ellipsis" style={{ flex: 1 }}>{g.name}</span>
+                <IconTag size={14} color="var(--muted)" />
+                <span class="ellipsis sb-name">{g.name}</span>
                 <span class="mono sb-right">{g.target.slice(0, 7)}</span>
               </button>
             ))}
+            </div>
           </div>
           <div class="side-foot">
             <button type="button" class="side-settings row-hover" title={t('side.settingsTitle', { shortcut: shortcuts.settings })} onClick={() => api.openSettings()}>
@@ -519,8 +530,9 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
           <div class={'hist-head' + (narrow && isWin ? ' under-controls' : '')} data-tauri-drag-region>
             <h2 data-tauri-drag-region>{t('history.title')}</h2>
             {focusBranchObj && (
-              <span class="focus-chip" title={t('focus.chipTitle', { name: focusBranchObj.name })}>
-                <span class="dot8" style={{ background: laneVar(focusBranchObj.color) }} />
+              <span class="focus-chip" title={t('focus.chipTitle', { name: focusBranchObj.name })}
+                style={{ borderColor: laneVar(focusBranchObj.color), background: laneHalo(focusBranchObj.color), color: laneFg(focusBranchObj.color) }}>
+                <span class="dot7" style={{ background: laneVar(focusBranchObj.color) }} />
                 <span class="ellipsis"><BranchName name={focusBranchObj.name} /></span>
                 <button type="button" aria-label={t('focus.clear', { name: focusBranchObj.name })} title={t('focus.clear', { name: focusBranchObj.name })}
                   onClick={() => { clearFocus(); graphRef.current?.focus(); }}>
@@ -528,11 +540,12 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
                 </button>
               </span>
             )}
+            {focusBranchObj && <span class="focus-note muted">{t('focus.dimmed')}</span>}
             <span class="drag-fill" data-tauri-drag-region />
             <button type="button" class="palette-btn hov" aria-label={t('palette.label')} title={t('palette.buttonTitle', { shortcut: shortcuts.palette })}
               onClick={onPalette}>
-              <IconCmdKey size={13} />
-              <span>{shortcuts.palette}</span>
+              <IconCmdKey size={15} />
+              <span class="kbd-chip">{shortcuts.palette}</span>
             </button>
           </div>
           <div class="ghead" role="presentation">
@@ -549,11 +562,10 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
                 aria-label={t('wc.rowLabel', { branch: headName, changes })} style={{ top: '0px' }}
                 onClick={() => setSel({ kind: 'wc' })}>
                 <WcCell width={graphW} height={rowH} column={headColumn} color={headColor} joins={headIndex !== undefined} />
-                <span class="ref head-chip">HEAD</span>
-                <span class="gsubj" style={{ flex: 1, marginLeft: '6px' }}>{t('wc.row', { changes })}</span>
+                <span class="gsubj" style={{ flex: 1 }}><span class="wc-title">{t('side.workingCopy')}</span><span class="muted"> · {uncommitted}</span></span>
                 <span class="gcol" style={{ width: 'var(--col-author)' }} />
                 <span class="gcol" style={{ width: 'var(--col-id)' }} />
-                <span class="gcol" style={{ width: 'var(--col-when)' }} />
+                <span class="gcol right" style={{ width: 'var(--col-when)' }}>{t('when.now')}</span>
               </div>
             )}
             {rows.slice(Math.max(0, gv.first - off), Math.max(0, gv.last - off)).map((row) => {
@@ -638,8 +650,8 @@ function WcCell({ width, height, column, color, joins }: { width: number; height
   const c = laneVar(color);
   return (
     <svg width={width} height={height} style={{ flex: `0 0 ${width}px`, overflow: 'visible' }} aria-hidden="true">
-      {joins && <path d={`M${cx} ${mid + 6}V${height}`} stroke={c} stroke-width="2" stroke-dasharray="3 3" fill="none" opacity=".8" />}
-      <circle cx={cx} cy={mid} r="5" fill="var(--hist)" stroke={c} stroke-width="2" stroke-dasharray="2.6 2" />
+      {joins && <path d={`M${cx} ${mid + 5}V${height}`} stroke={c} stroke-width="2" stroke-dasharray="3 3" fill="none" opacity=".8" />}
+      <circle cx={cx} cy={mid} r="4" fill="var(--hist)" stroke={c} stroke-width="2" stroke-dasharray="2.4 1.8" />
     </svg>
   );
 }
