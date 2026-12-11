@@ -125,6 +125,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 /* only the checked-out branch is highlighted; there is no branch selection */
 .branch { cursor: default; }
 .branch .sub { color: var(--muted); }
+/* the checked-out branch: a 6 px bar in its lane colour (rounded by the row radius) on a neutral tint */
+.branch.head { border-radius: 10px; background: linear-gradient(90deg, var(--bar) 0 6px, var(--head-row) 6px); }
+.branch.head .dot8 { visibility: hidden; } /* the bar replaces the dot; its slot keeps the names aligned */
 .dot8 { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 8px; }
 .badge-head { font-size: 10px; font-weight: 700; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px; background: var(--head-bg); color: var(--head-text); }
 .tag-row {

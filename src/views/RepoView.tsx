@@ -419,6 +419,7 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
                 // A plain click does nothing (no selection, no checkout); actions are in the context menu.
                 return (
                   <button type="button" key={b.name} data-branch={b.name} class={'branch' + (b.isHead ? ' head' : ' row-hover') + (branchMenu?.name === b.name ? ' ctx' : '')}
+                    style={b.isHead ? { ['--bar' as string]: laneVar(b.color) } : undefined}
                     title={relTip(b)} aria-current={b.isHead ? 'true' : undefined} aria-haspopup="menu" aria-keyshortcuts="Shift+F10 Alt+Enter"
                     onKeyDown={keyBranch(b)}
                     onContextMenu={(e) => { e.preventDefault(); setBranchMenu({ name: b.name, x: e.clientX, y: e.clientY }); }}>

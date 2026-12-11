@@ -41,6 +41,8 @@ const dark = {
   well: 'rgba(255,255,255,.045)',
   track: 'rgba(255,255,255,.10)',
   pick: 'rgba(255,255,255,.07)',
+  /** Sidebar row of the checked-out branch, behind a 6 px bar in its lane colour. */
+  headRow: 'rgba(255,255,255,.07)',
   hover: 'rgba(150,140,185,.09)',
   hoverStrong: 'rgba(150,140,185,.12)',
   lift: 'inset 0 1px 0 rgba(255,255,255,.05), 0 2px 6px rgba(0,0,0,.28), 0 18px 44px rgba(0,0,0,.38)',
@@ -89,6 +91,7 @@ const light: typeof dark = {
   well: 'rgba(28,26,34,.04)',
   track: 'rgba(28,26,34,.10)',
   pick: 'rgba(28,26,34,.06)',
+  headRow: 'rgba(28,26,34,.06)',
   hover: 'rgba(150,140,185,.09)',
   hoverStrong: 'rgba(150,140,185,.12)',
   lift: '0 1px 2px rgba(40,30,80,.06), 0 12px 32px rgba(70,50,140,.12)',

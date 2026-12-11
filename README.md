@@ -56,8 +56,9 @@ button that opens the command palette. The graph has Message, Author, ID and Dat
 and the Author, ID and Date columns can be resized (drag, or the arrow keys on a column handle; double-click
 restores the default) and are saved per repository.
 
-**Branches in the sidebar**: there is no branch selection; a plain click on a branch does nothing (nothing is
-checked out). Its actions are in the context menu.
+**Branches in the sidebar**: there is no branch selection. Only the checked-out branch is marked: a 6 px bar in its
+lane colour on a neutral tint, in place of its dot; a plain click on a branch does nothing (nothing is checked out). Its
+actions are in the context menu.
 
 **Uncommitted changes**: the first row of the graph, a dashed hollow dot on the HEAD lane with the number of
 changed files. It is information only: it cannot be selected or opened.
