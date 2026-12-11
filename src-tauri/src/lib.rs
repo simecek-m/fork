@@ -6,6 +6,7 @@ mod config;
 mod launch;
 mod menu;
 mod session;
+mod watch;
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -63,6 +63,11 @@ changes, ahead/behind, commit counts and the total count are computed in a separ
 "Loading repository history…" overlay covers only the graph and the list and can be cancelled. Switching
 the branch or repository cancels any running load.
 
+**Watching `.git`**: refs, HEAD, packed-refs and the index are watched (debounced 500 ms). When a branch,
+tag or HEAD moves (a commit, fetch or checkout in another tool), the view reloads in place and keeps the scroll
+position, the selected branch and an open detail. An index change only updates the uncommitted-changes count.
+The watcher stops when the repository is closed; Fork itself never writes to `.git`.
+
 **Commit detail**: a modal dialog centered in the window on both platforms: full message, full ID
 with copy, author and e-mail, author and commit dates (when they differ), clickable parents, branches and
 tags containing the commit, changed files with +/−. Esc closes it, arrow keys move to adjacent commits.
@@ -93,7 +98,6 @@ the detail), graph rows have a screen reader label ("Commit … on branch …").
 
 ## Not implemented yet (marked "later" / "optional" in the design)
 
-- watching `.git` with a file watcher (reload with the Reload button),
 - on-disk graph cache,
 - inspector on the right as a non-modal alternative to the detail,
 - installer signing and notarization.

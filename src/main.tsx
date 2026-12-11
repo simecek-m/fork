@@ -10,7 +10,7 @@ import { api, isOpenError, type OpenError, type Opened } from './api';
 import { initAppearance, useConfig } from './appearance';
 import { t } from './i18n';
 import { isMac, mod } from './platform';
-import { RepoView } from './views/RepoView';
+import { RepoView, type ViewState } from './views/RepoView';
 import { Welcome } from './views/Welcome';
 
 function App({ startPath }: { startPath: string | null }) {
@@ -21,8 +21,12 @@ function App({ startPath }: { startPath: string | null }) {
   const [recentVersion, setRecentVersion] = useState(0);
   const openedRef = useRef<Opened | null>(null);
   openedRef.current = opened;
+  // Reload keeps the view: the open view hands over a snapshot, the new one restores it.
+  const snapshot = useRef<(() => ViewState) | null>(null);
+  const [restore, setRestore] = useState<ViewState | null>(null);
 
   const openPath = useCallback(async (path: string) => {
+    if (openedRef.current && openedRef.current.refs.root !== path) setRestore(null);
     setError(null); // the error disappears on the next attempt
     setBusy(true);
     try {
@@ -59,8 +63,20 @@ function App({ startPath }: { startPath: string | null }) {
 
   const reload = useCallback(() => {
     const o = openedRef.current;
-    if (o) openPath(o.refs.root);
+    if (!o) return;
+    setRestore(snapshot.current?.() ?? null);
+    openPath(o.refs.root);
   }, [openPath]);
+
+  // Branches, tags or HEAD changed on disk (another tool): reload in place.
+  useEffect(() => {
+    const un = listen<{ generation: number }>('repo-changed-on-disk', (e) => {
+      if (openedRef.current?.generation === e.payload.generation) reload();
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [reload]);
 
   // Startup: the last repository, or the welcome screen.
   useEffect(() => {
@@ -121,7 +137,7 @@ function App({ startPath }: { startPath: string | null }) {
 
   if (!cfg) return null;
   if (opened) {
-    return <RepoView key={opened.generation} opened={opened} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} />;
+    return <RepoView key={opened.generation} opened={opened} restore={restore} snapshot={snapshot} onOpenPath={openPath} onPick={pick} onClose={closeRepo} onReload={reload} />;
   }
   if (busy && startPath && !error) return <div style={{ height: '100%', background: 'var(--ground)' }} />;
   return <Welcome error={error} busy={busy} onOpen={openPath} onPick={pick} recentVersion={recentVersion} />;

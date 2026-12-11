@@ -18,8 +18,21 @@ const SIDE_DEFAULT = 248;
 const LIST_DEFAULT = 456;
 const LIST_PAGE = 500;
 
+/** What a reload keeps: the commit at the top of the graph, the selected branch and the open detail. */
+export interface ViewState {
+  topId: string | null;
+  topOffset: number;
+  selected: string | null;
+  detail: { id: string; source: DetailSource } | null;
+  listScroll: number;
+}
+
 interface Props {
   opened: Opened;
+  /** State to restore after a reload (Reload button or a change on disk). */
+  restore?: ViewState | null;
+  /** Filled in by the view so the app can take a snapshot before reloading. */
+  snapshot?: { current: (() => ViewState) | null };
   onOpenPath: (path: string) => void;
   onPick: () => void;
   onClose: () => void;
@@ -28,7 +41,7 @@ interface Props {
 
 type DetailSource = 'graph' | 'list';
 
-export function RepoView({ opened, onOpenPath, onPick, onClose, onReload }: Props) {
+export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClose, onReload }: Props) {
   const { refs, generation } = opened;
   const cfg = useConfig();
   const rowH = useRowHeight();
@@ -109,7 +122,7 @@ export function RepoView({ opened, onOpenPath, onPick, onClose, onReload }: Prop
   const headName = refs.head.kind === 'branch' ? refs.head.name : null;
   const headTarget = refs.head.kind === 'branch' ? refs.head.target : refs.head.target;
   const initialSel = (() => {
-    const pref = opened.prefs.selected;
+    const pref = restore?.selected ?? opened.prefs.selected;
     if (pref && refs.branches.some((b) => b.name === pref)) return pref;
     if (headName && refs.branches.some((b) => b.name === headName)) return headName;
     return refs.branches[0]?.name ?? null;
@@ -168,7 +181,7 @@ export function RepoView({ opened, onOpenPath, onPick, onClose, onReload }: Prop
   // ------------------------------------------------------------ fokus, detail
   const [focusGraph, setFocusGraph] = useState<number>(-1);
   const [focusList, setFocusList] = useState<number>(-1);
-  const [detail, setDetail] = useState<{ id: string; source: DetailSource } | null>(null);
+  const [detail, setDetail] = useState<{ id: string; source: DetailSource } | null>(restore?.detail ?? null);
   const graphRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const gv = useVirtual(graphRef, rows.length, rowH, 10);
@@ -210,12 +223,17 @@ export function RepoView({ opened, onOpenPath, onPick, onClose, onReload }: Prop
     revealInGraph(b.tip);
   };
 
-  // On first load, scroll the graph to the tip of the selected branch.
+  // On first load, scroll the graph to the tip of the selected branch,
+  // or after a reload back to the commit that was at the top.
   const initialReveal = useRef(false);
   useEffect(() => {
     if (firstDone && !initialReveal.current) {
       initialReveal.current = true;
-      if (selBranch) {
+      const keep = restore?.topId ? indexById.current.get(restore.topId) : undefined;
+      if (keep !== undefined && graphRef.current) {
+        graphRef.current.scrollTop = keep * rowH + (restore?.topOffset ?? 0);
+        if (restore?.detail?.source === 'graph') setFocusGraph(indexById.current.get(restore.detail.id) ?? -1);
+      } else if (selBranch) {
         const i = indexById.current.get(selBranch.tip);
         if (i !== undefined && i > 0) gv.scrollTo(i, true);
       }
@@ -248,6 +266,29 @@ export function RepoView({ opened, onOpenPath, onPick, onClose, onReload }: Prop
       }
     }
   };
+
+  // After a reload, put the branch list back where it was once its first page is in.
+  const listRestored = useRef(!restore);
+  useEffect(() => {
+    if (!listRestored.current && list.length && listRef.current) {
+      listRestored.current = true;
+      listRef.current.scrollTop = restore?.listScroll ?? 0;
+    }
+  }, [list.length]);
+
+  if (snapshot) {
+    snapshot.current = () => {
+      const el = graphRef.current;
+      const top = el ? el.scrollTop : 0;
+      return {
+        topId: rows[Math.floor(top / rowH)]?.id ?? null,
+        topOffset: top % rowH,
+        selected,
+        detail,
+        listScroll: listRef.current?.scrollTop ?? 0,
+      };
+    };
+  }
 
   // ------------------------------------------------------------ repository menu
   const [repoMenu, setRepoMenu] = useState(false);

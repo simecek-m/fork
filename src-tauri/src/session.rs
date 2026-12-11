@@ -28,6 +28,8 @@ pub struct Session {
     cancel: Arc<AtomicBool>,
     first_page: usize,
     info_start: Option<Sender<()>>,
+    /// Stops watching `.git` when the session is dropped (repository closed or reopened).
+    _watcher: Option<crate::watch::Watcher>,
 }
 
 impl Session {
@@ -59,6 +61,13 @@ struct PageEvent {
 struct ProgressEvent {
     generation: u64,
     loaded: usize,
+}
+
+/// Refs or HEAD changed on disk; the UI reloads and keeps its scroll position and selection.
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct ChangedEvent {
+    generation: u64,
 }
 
 #[derive(Serialize, Clone)]
@@ -193,5 +202,24 @@ pub fn start(app: &AppHandle, current: Arc<AtomicU64>, root: String, refs: RepoR
             .expect("failed to spawn the info thread");
     }
 
-    Session { generation, root, refs, tx, cancel, first_page, info_start: Some(info_tx) }
+    // Watch .git: index changes update the uncommitted count, ref changes ask the UI to reload.
+    let watcher = Repository::open(Path::new(&root)).ok().and_then(|r| {
+        let app = app.clone();
+        let root = root.clone();
+        let current = current.clone();
+        crate::watch::start(r.path().to_path_buf(), r.commondir().to_path_buf(), move |change| {
+            if current.load(Ordering::SeqCst) != generation {
+                return;
+            }
+            if change.refs {
+                let _ = app.emit_to("main", "repo-changed-on-disk", ChangedEvent { generation });
+            } else if let Ok(repo) = Repository::open(Path::new(&root)) {
+                if let Ok(count) = repo::dirty_count(&repo) {
+                    let _ = app.emit_to("main", "repo-info", InfoEvent::Dirty { generation, count });
+                }
+            }
+        })
+    });
+
+    Session { generation, root, refs, tx, cancel, first_page, info_start: Some(info_tx), _watcher: watcher }
 }
