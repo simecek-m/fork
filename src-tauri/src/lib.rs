@@ -435,8 +435,9 @@ fn os_description() -> String {
 }
 
 /// Settings: a separate modeless 820×600 window, single instance.
+/// Async: creating a window from a synchronous command deadlocks on Windows.
 #[tauri::command]
-fn open_settings(app: AppHandle, section: Option<String>) -> Result<(), String> {
+async fn open_settings(app: AppHandle, section: Option<String>) -> Result<(), String> {
     show_settings(&app, section.as_deref()).map_err(|e| e.to_string())
 }
 
