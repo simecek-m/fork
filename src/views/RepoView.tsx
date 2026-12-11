@@ -346,6 +346,21 @@ export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClos
     el.addEventListener('pointerup', up);
   };
 
+  const inspector = cfg?.detailMode === 'inspector';
+  const detailView = detail && (
+    <CommitDialog id={detail.id} mode={inspector ? 'inspector' : 'dialog'} colorOf={(id) => {
+      const i = indexById.current.get(id);
+      return i !== undefined ? colorOf(rows[i].lane) : selBranch?.color ?? 0;
+    }}
+      branchColor={(name) => refs.branches.find((b) => b.name === name)?.color ?? 0}
+      onClose={() => {
+        setDetail(null);
+        (detail.source === 'graph' ? graphRef : listRef).current?.focus();
+      }}
+      onOpen={(id) => { setDetail({ id, source: 'graph' }); revealInGraph(id); }}
+      onStep={stepDetail} />
+  );
+
   // ------------------------------------------------------------ keyboard navigation in lists
   const keyGraph = (e: KeyboardEvent) => {
     if (!rows.length) return;
@@ -363,6 +378,8 @@ export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClos
     i = Math.max(0, Math.min(rows.length - 1, i));
     setFocusGraph(i);
     gv.scrollTo(i);
+    // The inspector follows the focused commit.
+    if (inspector && detail) setDetail({ id: rows[i].id, source: 'graph' });
   };
   const keyList = (e: KeyboardEvent) => {
     if (!list.length) return;
@@ -380,6 +397,7 @@ export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClos
     i = Math.max(0, Math.min(list.length - 1, i));
     setFocusList(i);
     lv.scrollTo(i);
+    if (inspector && detail) setDetail({ id: list[i].id, source: 'list' });
   };
 
   const selColor = selBranch ? laneFg(selBranch.color) : 'var(--text)';
@@ -531,6 +549,8 @@ export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClos
           </div>
         </section>
 
+        {inspector && detailView}
+
         {/* ---------------------------------------------- loading a large repository: covers only the graph and the list */}
         {loadingOverlay && (
           <div class="scrim" role="status" style={{ left: `${sideW}px` }}>
@@ -553,19 +573,7 @@ export function RepoView({ opened, restore, snapshot, onOpenPath, onPick, onClos
         )}
       </div>
 
-      {detail && (
-        <CommitDialog id={detail.id} colorOf={(id) => {
-          const i = indexById.current.get(id);
-          return i !== undefined ? colorOf(rows[i].lane) : selBranch?.color ?? 0;
-        }}
-          branchColor={(name) => refs.branches.find((b) => b.name === name)?.color ?? 0}
-          onClose={() => {
-            setDetail(null);
-            (detail.source === 'graph' ? graphRef : listRef).current?.focus();
-          }}
-          onOpen={(id) => { setDetail({ id, source: 'graph' }); revealInGraph(id); }}
-          onStep={stepDetail} />
-      )}
+      {!inspector && detailView}
     </div>
   );
 }

@@ -79,6 +79,8 @@ with copy, author and e-mail, author and commit dates (when they differ), clicka
 tags containing the commit, changed files with +/−. Esc closes it, arrow keys move to adjacent commits.
 Clicking a file (or Enter on it) expands its diff inline: hunk headers, old and new line numbers, +/− colours.
 Binary files and files over 4 MB show a note instead, diffs longer than 5,000 lines are cut off.
+Settings › Appearance › Commit detail can switch it to a non-modal inspector on the right: the lists stay
+usable and the inspector follows the commit focused with the arrow keys.
 
 **Welcome screen**: Choose folder… (native dialog), folder drag and drop, recent repositories (max. 10).
 The repository is found from a subfolder too (`.git` as a folder or a file). Errors (not a repository, no
@@ -91,7 +93,7 @@ window instead of opening another one. On macOS `open -a Fork <folder>` and Open
 
 **Settings**: a separate non-modal 820×600 window, single instance, changes apply immediately.
 Windows: navigation on the left. macOS: tabs with icons at the top, the window height follows the content.
-Appearance (Dark / Light / System, following the system live; text size; row density),
+Appearance (Dark / Light / System, following the system live; text size; row density; commit detail as a dialog or an inspector),
 General (language, date format, page size, on startup, clearing recent repositories with Undo),
 About (version, copying version info including OS and git, third-party licenses).
 Stored in `%APPDATA%\cz.fork.app\config.json` or `~/Library/Application Support/cz.fork.app/config.json`.
@@ -104,5 +106,4 @@ the detail), graph rows have a screen reader label ("Commit … on branch …").
 
 ## Not implemented yet (marked "later" / "optional" in the design)
 
-- inspector on the right as a non-modal alternative to the detail,
 - installer signing and notarization.

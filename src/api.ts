@@ -31,6 +31,7 @@ export interface Config {
   theme: 'dark' | 'light' | 'system';
   textSize: 'small' | 'medium' | 'large';
   density: 'compact' | 'regular';
+  detailMode: 'dialog' | 'inspector';
   language: 'cs' | 'en';
   dateFormat: 'system' | 'cs' | 'iso' | 'us';
   pageSize: number;

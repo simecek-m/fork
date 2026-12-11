@@ -8,8 +8,10 @@ import { dateWithZone } from '../format';
 import { count, num, t } from '../i18n';
 import { laneFg, laneHalo, laneVar } from '../tokens';
 
-export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep }: {
+export function CommitDialog({ id, mode = 'dialog', colorOf, branchColor, onClose, onOpen, onStep }: {
   id: string;
+  /** "dialog": modal in the window centre; "inspector": non-modal panel on the right. */
+  mode?: 'dialog' | 'inspector';
   colorOf: (id: string) => number;
   branchColor: (name: string) => number;
   onClose: () => void;
@@ -41,14 +43,15 @@ export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep
   }, [id]);
 
   useEffect(() => {
-    box.current?.focus();
+    // The inspector does not take focus: the lists stay in control.
+    if (mode === 'dialog') box.current?.focus();
   }, []);
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); onStep(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); onStep(-1); }
-    else if (e.key === 'Tab') {
+    else if (e.key === 'Tab' && mode === 'dialog') {
       // Keep focus inside the dialog.
       const f = box.current?.querySelectorAll<HTMLElement>('button');
       if (!f || !f.length) return;
@@ -69,9 +72,11 @@ export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep
   const sameDate = shown && shown.author.time === shown.committer.time;
   const sameCommitter = shown && shown.author.email === shown.committer.email && shown.author.name === shown.committer.name;
 
-  return (
-    <div class="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} class="dialog" role="dialog" aria-modal="true" aria-label={t('detail.label')} tabIndex={-1} onKeyDown={onKey}>
+  const inspector = mode === 'inspector';
+  const content = (
+      <div ref={box} class={'dialog' + (inspector ? ' inspector' : '')} role={inspector ? 'complementary' : 'dialog'} aria-modal={inspector ? undefined : true}
+        aria-label={t(inspector ? 'detail.inspector' : 'detail.label')} tabIndex={-1} onKeyDown={onKey}>
+        <div class="dscroll">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '20px 16px 16px 24px' }}>
           <span style={{ width: '10px', height: '10px', marginTop: '8px', borderRadius: '50%', flex: '0 0 10px', background: color }} />
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -168,12 +173,18 @@ export function CommitDialog({ id, colorOf, branchColor, onClose, onOpen, onStep
             </div>
           </>
         )}
+        </div>
         <div class="dfoot">
           <span class="muted" style={{ marginRight: 'auto', fontSize: '12px' }}>{t('detail.prevNext')}</span>
           <button type="button" class="btn hov" onClick={copy} style={copied ? { background: laneHalo(2) } : undefined}>{copied ? t('detail.copied') : t('detail.copyId')}</button>
           <button type="button" class="btn primary" onClick={onClose}>{t('detail.closeBtn')}</button>
         </div>
       </div>
+  );
+  if (inspector) return content;
+  return (
+    <div class="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      {content}
     </div>
   );
 }
