@@ -30,7 +30,11 @@
       "icons/icon.ico"
     ],
     "windows": {
-      "nsis": { "languages": ["Czech", "English"], "displayLanguageSelector": false },
+      "nsis": {
+        "languages": ["Czech", "English"],
+        "displayLanguageSelector": false,
+        "customLanguageFiles": { "Czech": "nsis/Czech.nsh" }
+      },
       "wix": { "language": ["cs-CZ", "en-US"] }
     },
     "macOS": {
