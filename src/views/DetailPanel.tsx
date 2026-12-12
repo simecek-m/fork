@@ -324,7 +324,7 @@ function CommitView({ id, colorOf, branches, labels, onOpen, onCopyId }: {
             <span class="muted">{t('detail.branches')}</span>
             <span class="dp-branches">
               {shown.branches.map((b) => (
-                <span key={b} class="dp-branch"><span class="dot7" style={{ background: laneVar(branchColor(b)) }} /><BranchName name={b} /></span>
+                <span key={b} class="dp-branch"><span class="dot7" style={{ background: laneVar(branchColor(b)) }} /><span><BranchName name={b} /></span></span>
               ))}
               {shown.branches.length === 0 && <span class="muted">{t('detail.notOnBranch')}</span>}
             </span>
