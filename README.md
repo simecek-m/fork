@@ -43,8 +43,22 @@ cargo test -p fork-core  # core tests
 ```
 
 GitHub Actions runs the core tests and the frontend build on every push to `main` and on pull requests
-([`.github/workflows/test.yml`](.github/workflows/test.yml)). It builds no installers: those are built locally
-with `npm run tauri build`. Signing and notarization are not set up yet.
+([`.github/workflows/test.yml`](.github/workflows/test.yml)). Installers are built only for a release (below)
+or locally with `npm run tauri build`.
+
+## Releasing
+
+1. Set the new version in `package.json`, `src-tauri/tauri.conf.json` and `Cargo.toml` (`[workspace.package]`),
+   optionally write the notes to `.github/release-notes/vX.Y.Z.md`, and commit.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`
+3. [`.github/workflows/release.yml`](.github/workflows/release.yml) checks that the tag matches all three
+   versions, builds the Windows setup `.exe` (NSIS) and a universal macOS `.dmg`, and creates a **draft**
+   release with them and the notes file as its text (a placeholder when there is none). It can also be run by
+   hand for an existing tag (Actions → Release → Run workflow).
+4. Review the draft on GitHub and publish it.
+
+The builds are not code-signed or notarized yet: Windows SmartScreen warns on first run, and macOS needs
+right-click → Open the first time.
 
 Sample repository from the design: `scripts/sample-repo.sh /path/web-shop`.
 

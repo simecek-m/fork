@@ -1,0 +1,80 @@
+# Builds the installers and creates a DRAFT GitHub release when a version tag (v1.2.3) is pushed.
+# Review the draft on GitHub and publish it by hand. Day-to-day pushes only run test.yml.
+# Builds are not code-signed (no signing secrets are configured).
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build, e.g. v0.1.0
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      # The tag must match the version in all three manifests.
+      - name: Check versions
+        run: |
+          want="${TAG#v}"
+          npm_v=$(node -p "require('./package.json').version")
+          tauri_v=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          cargo_v=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version *= *"\(.*\)"/\1/p' Cargo.toml)
+          echo "tag $want, package.json $npm_v, tauri.conf.json $tauri_v, Cargo.toml $cargo_v"
+          [ "$npm_v" = "$want" ] && [ "$tauri_v" = "$want" ] && [ "$cargo_v" = "$want" ]
+
+  build:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --bundles nsis
+            targets: ''
+          - os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ env.TAG }}' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: '${{ matrix.targets }}' }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: '. -> target' }
+      - run: npm ci
+      # Release body: .github/release-notes/<tag>.md when it exists.
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          f=".github/release-notes/$TAG.md"
+          {
+            echo 'body<<NOTES_EOF'
+            if [ -f "$f" ]; then cat "$f"; else echo 'See the assets below; release notes will be filled in before publishing.'; fi
+            echo 'NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ env.TAG }}
+          releaseName: Fork __VERSION__
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
