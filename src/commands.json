@@ -17,6 +17,9 @@
     { "id": "themeDark", "group": "app", "title": { "cs": "Motiv: tmavý", "en": "Theme: dark" } },
     { "id": "themeLight", "group": "app", "title": { "cs": "Motiv: světlý", "en": "Theme: light" } },
     { "id": "themeSystem", "group": "app", "title": { "cs": "Motiv: podle systému", "en": "Theme: system" } },
+    { "id": "toggleDetail", "group": "app", "title": { "cs": "Panel detailu: přepnout", "en": "Detail panel: toggle" }, "keys": { "win": ["Ctrl+I"], "mac": ["⌥⌘I"] } },
+    { "id": "showDetail", "group": "app", "title": { "cs": "Panel detailu: zobrazit", "en": "Detail panel: show" } },
+    { "id": "hideDetail", "group": "app", "title": { "cs": "Panel detailu: skrýt", "en": "Detail panel: hide" } },
     { "id": "density", "group": "app", "title": { "cs": "Přepnout hustotu řádků", "en": "Toggle row density" } },
     { "id": "settings", "group": "app", "title": { "cs": "Nastavení…", "en": "Settings…" }, "keys": { "win": ["Ctrl+, "], "mac": ["⌘, "] }, "accel": "Cmd+, " },
     { "id": "about", "group": "app", "title": { "cs": "O aplikaci", "en": "About Fork" }, "menu": { "cs": "O aplikaci Fork", "en": "About Fork" } }

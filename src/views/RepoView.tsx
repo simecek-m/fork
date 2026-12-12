@@ -16,7 +16,7 @@ import { BranchName, DetailPanel, type Sel } from './DetailPanel';
 import { GraphCell, RefChip, graphWidth, laneX } from './graph';
 import { useRowHeight, useVirtual } from './virtual';
 import { WindowControls } from './WindowControls';
-import { DETAIL, PANEL_STEP, SIDE, detailMax, fitPanels, sideMax } from '../layout';
+import { DETAIL, PANEL_STEP, REOPEN_AT, SIDE, detailDrag, detailMax, fitPanels, sideMax } from '../layout';
 
 /** Default widths of the Author, ID and When columns. */
 const COLS_DEFAULT = { author: 132, id: 76, when: 92 };
@@ -65,8 +65,13 @@ function useWindowWidth() {
  * while dragging, with the width in a chip next to it. ← / → move it by 16 px, double-click resets.
  * `sign` is +1 when the panel is left of the line (dragging right widens it), -1 when right of it.
  */
-function PanelDivider(p: { label: string; value: number; min: number; max: number; def: number; sign: 1 | -1; onChange: (w: number) => void }) {
+function PanelDivider(p: {
+  label: string; value: number; min: number; max: number; def: number; sign: 1 | -1; onChange: (w: number) => void;
+  /** The detail panel: dragging it below COLLAPSE_AT (or → at its minimum) hides it. */
+  onCollapse?: () => void;
+}) {
   const [drag, setDrag] = useState(false);
+  const [hiding, setHiding] = useState(false);
   const set = (w: number) => p.onChange(Math.round(Math.max(p.min, Math.min(p.max, w))));
   const down = (e: PointerEvent) => {
     if (e.button !== 0) return;
@@ -76,9 +81,18 @@ function PanelDivider(p: { label: string; value: number; min: number; max: numbe
     const start = p.value;
     el.setPointerCapture(e.pointerId);
     setDrag(true);
-    const move = (ev: PointerEvent) => set(start + p.sign * (ev.clientX - startX));
+    let hide = false;
+    const move = (ev: PointerEvent) => {
+      const raw = start + p.sign * (ev.clientX - startX);
+      hide = !!p.onCollapse && detailDrag(raw, p.max).hidden;
+      setHiding(hide);
+      set(raw);
+    };
     const up = () => {
       setDrag(false);
+      setHiding(false);
+      // Hidden: keep the width it had before the drag for reopening.
+      if (hide) { p.onChange(start); p.onCollapse!(); }
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
@@ -94,10 +108,55 @@ function PanelDivider(p: { label: string; value: number; min: number; max: numbe
       onKeyDown={(e) => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
-        set(p.value + p.sign * (e.key === 'ArrowRight' ? PANEL_STEP : -PANEL_STEP));
+        const next = p.value + p.sign * (e.key === 'ArrowRight' ? PANEL_STEP : -PANEL_STEP);
+        if (p.onCollapse && next < p.min && p.value <= p.min) p.onCollapse();
+        else set(next);
       }}>
-      {drag && <span class={'split-chip' + (p.sign < 0 ? ' left' : '')}>{p.value} px</span>}
+      {drag && <span class={'split-chip' + (p.sign < 0 ? ' left' : '')}>{hiding ? t('panel.hidden') : `${p.value} px`}</span>}
     </div>
+  );
+}
+
+/**
+ * While the detail panel is hidden: a 7 px strip on the window's right edge. Dragging it left past
+ * REOPEN_AT brings the panel back at the dragged width (at least its minimum); double-click or ← reopens it at its last width.
+ */
+function EdgeReopen(p: { last: number; max: number; onOpen: (w: number) => void }) {
+  const [x, setX] = useState<number | null>(null);
+  const [w, setW] = useState(0);
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    const right = el.parentElement!.getBoundingClientRect().right;
+    el.setPointerCapture(e.pointerId);
+    let raw = 0;
+    const move = (ev: PointerEvent) => { raw = right - ev.clientX; setX(ev.clientX); setW(raw); };
+    const up = () => {
+      setX(null);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      const d = detailDrag(raw, p.max, REOPEN_AT);
+      if (!d.hidden) p.onOpen(d.width);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  const d = detailDrag(w, p.max, REOPEN_AT);
+  return (
+    <>
+      <div class={'edge-reopen' + (x !== null ? ' active' : '')} role="separator" aria-orientation="vertical" aria-label={t('panel.reopen')}
+        aria-valuenow={0} aria-valuemin={0} aria-valuemax={p.max} tabIndex={0}
+        onPointerDown={down} onDblClick={() => p.onOpen(p.last)}
+        onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); p.onOpen(p.last); } }} />
+      {x !== null && (
+        <div class="edge-guide" style={{ left: `${x}px` }}>
+          <span class="split-chip left">{d.hidden ? t('panel.hidden') : `${d.width} px`}</span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -187,7 +246,9 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   // ------------------------------------------------------------ panel widths (saved for every repository)
   const [sideW, setSideW] = useState(cfg?.sidebarWidth ?? opened.prefs.sideWidth ?? SIDE.def);
   const [detailW, setDetailW] = useState(cfg?.detailWidth ?? DETAIL.def);
-  const fit = fitPanels(winW, sideW, detailW, false);
+  const collapsed = !!cfg?.detailCollapsed;
+  const setCollapsed = (v: boolean) => api.setConfig({ detailCollapsed: v }).catch(() => {});
+  const fit = fitPanels(winW, sideW, detailW, collapsed);
   // Too narrow to dock the detail panel: it opens over the graph.
   const narrow = fit.overlay;
   const savePanels = useRef<number>();
@@ -358,8 +419,10 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   }, [repoMenu]);
 
   // ------------------------------------------------------------ keyboard
-  const overlayOpen = narrow && (sel?.kind === 'commit' || sel?.kind === 'wc');
+  const overlayOpen = narrow && !collapsed && (sel?.kind === 'commit' || sel?.kind === 'wc');
   const keyGraph = (e: KeyboardEvent) => {
+    // Selecting doesn't reopen a hidden detail panel; Enter (or a double-click) does.
+    if (e.key === 'Enter' && collapsed && selPos >= 0) { e.preventDefault(); setCollapsed(false); return; }
     if (e.key === 'Escape') {
       if (overlayOpen) setSel(null);
       else if (focus) clearFocus();
@@ -578,7 +641,7 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
         {/* ---------------------------------------------- 2. history graph */}
         <section aria-label={t('history.title')} class="hist"
           style={{ ['--col-author' as string]: `${cols.author}px`, ['--col-id' as string]: `${cols.id}px`, ['--col-when' as string]: `${cols.when}px` }}>
-          <div class={'hist-head' + (narrow && isWin ? ' under-controls' : '')} data-tauri-drag-region>
+          <div class={'hist-head' + ((narrow || collapsed) && isWin ? ' under-controls' : '')} data-tauri-drag-region>
             <h2 data-tauri-drag-region>{t('history.title')}</h2>
             {focusBranchObj && (
               <span class="focus-chip" title={t('focus.chipTitle', { name: focusBranchObj.name })}
@@ -631,7 +694,8 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
                   class={'grow' + (isSel ? ' sel' : '') + (dim ? ' dim' : '') + (mine ? ' own' : '')}
                   title={`${row.subject}\n${row.author} · ${dateLong(row.time)}`}
                   style={{ top: `${(row.index + off) * rowH}px` }}
-                  onClick={() => setSel({ kind: 'commit', id: row.id })}>
+                  onClick={() => setSel({ kind: 'commit', id: row.id })}
+                  onDblClick={() => collapsed && setCollapsed(false)}>
                   <GraphCell row={row} colorOf={colorOf} width={graphW} height={rowH} isHead={row.id === headTarget} wc={wc} />
                   <span style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {row.refs.map((r) => <RefChip key={r.kind + r.name} r={r} />)}
@@ -652,9 +716,15 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
         {/* ---------------------------------------------- 3. detail panel (floats over the graph in a narrow window) */}
         {!narrow && fit.detail > 0 && (
           <>
-            <PanelDivider label={t('panel.resizeDetail')} value={fit.detail} min={DETAIL.min} max={detailMax(winW, fit)} def={DETAIL.def} sign={-1} onChange={setDetailW} />
+            <PanelDivider label={t('panel.resizeDetail')} value={fit.detail} min={DETAIL.min} max={detailMax(winW, fit)} def={DETAIL.def} sign={-1} onChange={setDetailW}
+              onCollapse={() => setCollapsed(true)} />
             {panel(false)}
           </>
+        )}
+        {collapsed && !narrow && (
+          <EdgeReopen last={Math.min(detailW, detailMax(winW, fitPanels(winW, sideW, detailW, false)))}
+            max={detailMax(winW, fitPanels(winW, sideW, detailW, false))}
+            onOpen={(w) => { setDetailW(w); setCollapsed(false); }} />
         )}
         {overlayOpen && (
           <>

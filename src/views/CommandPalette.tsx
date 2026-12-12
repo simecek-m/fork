@@ -90,6 +90,9 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
       case 'themeDark': return cfg.theme !== 'dark';
       case 'themeLight': return cfg.theme !== 'light';
       case 'themeSystem': return cfg.theme !== 'system';
+      case 'toggleDetail': return !!ctl;
+      case 'showDetail': return !!ctl && !!cfg.detailCollapsed;
+      case 'hideDetail': return !!ctl && !cfg.detailCollapsed;
       default: return true;
     }
   };
@@ -118,6 +121,9 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
       case 'themeDark': api.setConfig({ theme: 'dark' }); break;
       case 'themeLight': api.setConfig({ theme: 'light' }); break;
       case 'themeSystem': api.setConfig({ theme: 'system' }); break;
+      case 'toggleDetail': api.setConfig({ detailCollapsed: !cfg.detailCollapsed }); break;
+      case 'showDetail': api.setConfig({ detailCollapsed: false }); break;
+      case 'hideDetail': api.setConfig({ detailCollapsed: true }); break;
       case 'density': api.setConfig({ density: cfg.density === 'compact' ? 'regular' : 'compact' }); break;
       case 'settings': api.openSettings(); break;
       case 'about': api.openSettings('about'); break;
@@ -127,7 +133,8 @@ export function CommandPalette({ ctl, cfg, actions, onClose }: {
   const commandItem = (id: CommandId, hits: number[] = []): Item => {
     const c = COMMANDS.find((x) => x.id === id)!;
     // Branch commands name the branch they act on.
-    const right = c.group === 'branch' && branch ? (id === 'clearFocus' ? ctl?.focused() ?? undefined : branch) : undefined;
+    const right = c.group === 'branch' && branch ? (id === 'clearFocus' ? ctl?.focused() ?? undefined : branch)
+      : id === 'toggleDetail' ? t(cfg.detailCollapsed ? 'panel.nowHidden' : 'panel.nowShown') : undefined;
     return { key: 'c:' + id, kind: 'command', title: commandTitle(c), hits, right, keys: commandKeys(id).slice(0, 1), run: () => runCommand(id) };
   };
 

@@ -287,6 +287,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .dp-copy { flex-basis: 26px; width: 26px; height: 26px; }
 .dp-nav:hover:not(:disabled), .dp-copy:hover { background: var(--hover); color: var(--text); }
 .dp-nav:disabled { opacity: .35; cursor: default; }
+/* hidden detail panel: a drag strip on the right edge brings it back */
+.edge-reopen { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: 7px; cursor: col-resize; outline: none; }
+.edge-reopen::after { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.edge-reopen:hover::after, .edge-reopen.active::after, .edge-reopen:focus-visible::after { opacity: 1; }
+.edge-guide { position: absolute; top: 0; bottom: 0; z-index: 5; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+.main:has(.edge-reopen.active) { cursor: col-resize; user-select: none; }
 .dp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .dp-pad { display: flex; flex-direction: column; gap: 14px; padding: 2px 18px 18px; }
 /* commit: subject → refs → message → metadata → changed files */

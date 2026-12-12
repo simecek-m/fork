@@ -43,12 +43,18 @@ eq('split: additions only', pairs(splitRows([L('+', 1), L('+', 2)])), [['', '+1'
 eq('split: a new run after additions starts new rows', pairs(splitRows([L('-', 1), L('+', 1), L('-', 2)])), [['-1', '+1'], ['-2', '']]);
 
 // panel widths of the main window
-import { fitPanels, sideMax, detailMax } from '../src/layout.ts';
+import { fitPanels, sideMax, detailMax, detailDrag, REOPEN_AT } from '../src/layout.ts';
 eq('layout: wide window keeps the saved widths', fitPanels(1440, 252, 372, false), { side: 252, detail: 372, overlay: false });
 eq('layout: the detail panel shrinks before the history', fitPanels(1100, 252, 500, false), { side: 252, detail: 426, overlay: false });
 eq('layout: floats once the panel would go under its minimum', fitPanels(960, 252, 372, false), { side: 252, detail: 372, overlay: true });
 eq('layout: collapsed gives the history everything', fitPanels(960, 252, 372, true), { side: 252, detail: 0, overlay: false });
 eq('layout: saved widths out of range are clamped', fitPanels(2000, 50, 9999, false), { side: 200, detail: 560, overlay: false });
 eq('layout: drag limits keep the history at 420', [sideMax(1100, fitPanels(1100, 252, 372, false)), detailMax(1100, fitPanels(1100, 252, 372, false))], [378, 426]);
+eq('layout: dragging the detail divider', [detailDrag(500, 560), detailDrag(220, 560), detailDrag(219, 560), detailDrag(900, 560)], [
+  { hidden: false, width: 500 }, { hidden: false, width: 300 }, { hidden: true, width: 300 }, { hidden: false, width: 560 },
+]);
+eq('layout: dragging the hidden panel back', [detailDrag(119, 560, REOPEN_AT), detailDrag(120, 560, REOPEN_AT)], [
+  { hidden: true, width: 300 }, { hidden: false, width: 300 },
+]);
 eq('layout: sidebar limit without a docked panel', sideMax(960, fitPanels(960, 252, 372, true)), 400);
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

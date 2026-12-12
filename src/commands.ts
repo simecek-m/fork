@@ -6,7 +6,7 @@ import { isMac } from './platform';
 
 export type CommandId =
   | 'palette' | 'goBranch' | 'goTag' | 'goHead' | 'clearFocus' | 'branchTip' | 'copyBranch' | 'findCommit' | 'copyId'
-  | 'open' | 'switch' | 'close' | 'reload' | 'themeDark' | 'themeLight' | 'themeSystem' | 'density' | 'settings' | 'about';
+  | 'open' | 'switch' | 'close' | 'reload' | 'themeDark' | 'themeLight' | 'themeSystem' | 'toggleDetail' | 'showDetail' | 'hideDetail' | 'density' | 'settings' | 'about';
 export type CommandGroup = 'navigate' | 'branch' | 'commit' | 'repo' | 'app';
 
 export interface Command {

@@ -124,6 +124,12 @@ function App({ startPath }: { startPath: string | null }) {
         if (id) { e.preventDefault(); copyId(id); }
         return;
       }
+      // Hide / show the detail panel: Ctrl+I, ⌥⌘I (e.code: ⌥ changes e.key on macOS).
+      if (mod(e) && e.code === 'KeyI' && !e.shiftKey && e.altKey === isMac && openedRef.current) {
+        e.preventDefault();
+        api.getConfig().then((c) => api.setConfig({ detailCollapsed: !c.detailCollapsed }));
+        return;
+      }
       if (mod(e) && k === 'o') { e.preventDefault(); pick(); }
       else if (mod(e) && k === 'w' && openedRef.current) { e.preventDefault(); closeRepo(); }
       else if ((mod(e) && k === 'r') || (!isMac && e.key === 'F5')) { e.preventDefault(); reload(); }
