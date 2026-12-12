@@ -38,7 +38,7 @@ Requirements: Rust (stable), Node.js 22+, on Windows also Visual Studio Build To
 ```bash
 npm ci
 npm run tauri dev        # development with live reload
-npm run tauri build      # installers: Windows .msi + .exe, macOS .app + .dmg
+npm run tauri build      # installers: Windows setup .exe (NSIS), macOS .app + .dmg
 cargo test -p fork-core  # core tests
 ```
 

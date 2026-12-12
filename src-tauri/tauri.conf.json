@@ -17,7 +17,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis", "app", "dmg"],
     "category": "DeveloperTool",
     "shortDescription": "Read-only Git repository viewer",
     "longDescription": "Fork shows the branches, tags and history of a Git repository and never changes it.",
@@ -34,8 +34,7 @@
         "languages": ["Czech", "English"],
         "displayLanguageSelector": false,
         "customLanguageFiles": { "Czech": "nsis/Czech.nsh" }
-      },
-      "wix": { "language": ["cs-CZ", "en-US"] }
+      }
     },
     "macOS": {
       "minimumSystemVersion": "11.0"
