@@ -135,12 +135,15 @@ function General({ cfg, set }: { cfg: Config; set: (p: Partial<Config>) => void 
   );
 }
 
+/** Shown when the version lookup fails, so About never stays on "…". */
+const failed: VersionInfo = { version: '–', os: '–', arch: '–', libgit2: '–', git: null };
+
 function About() {
   const [v, setV] = useState<VersionInfo | null>(null);
   const [copied, setCopied] = useState(false);
   const [licenses, setLicenses] = useState(false);
   useEffect(() => {
-    api.versionInfo().then(setV);
+    api.versionInfo().then(setV).catch(() => setV(failed));
   }, []);
   const copy = async () => {
     if (!v) return;

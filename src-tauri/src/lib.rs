@@ -329,14 +329,10 @@ struct VersionInfo {
     git: Option<String>,
 }
 
+/// Async, so the lookups below never block the UI thread.
 #[tauri::command]
-fn version_info(app: AppHandle) -> VersionInfo {
-    let git = std::process::Command::new("git")
-        .arg("--version")
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+async fn version_info(app: AppHandle) -> VersionInfo {
+    let git = run_quiet("git", &["--version"]);
     VersionInfo {
         version: app.package_info().version.to_string(),
         os: os_description(),
@@ -346,25 +342,39 @@ fn version_info(app: AppHandle) -> VersionInfo {
     }
 }
 
-fn os_description() -> String {
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(o) = std::process::Command::new("sw_vers").arg("-productVersion").output() {
-            return format!("macOS {}", String::from_utf8_lossy(&o.stdout).trim());
-        }
-        "macOS".into()
-    }
+/// How long a helper program may take before About gives up on it.
+const HELPER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Runs a console program without a console window and returns its trimmed output, or None when it is
+/// missing, fails, prints nothing or takes longer than HELPER_TIMEOUT. On Windows a console program
+/// started from a GUI app without CREATE_NO_WINDOW gets a new console (or a terminal window), which
+/// took over 5 s here.
+fn run_quiet(program: &str, args: &[&str]) -> Option<String> {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args).stdin(std::process::Stdio::null());
     #[cfg(target_os = "windows")]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        if let Ok(o) = std::process::Command::new("cmd").args(["/C", "ver"]).creation_flags(CREATE_NO_WINDOW).output() {
-            let s = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            if !s.is_empty() {
-                return s;
-            }
-        }
-        "Windows".into()
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(cmd.output());
+    });
+    let out = rx.recv_timeout(HELPER_TIMEOUT).ok()?.ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !s.is_empty()).then_some(s)
+}
+
+fn os_description() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        run_quiet("sw_vers", &["-productVersion"]).map(|v| format!("macOS {v}")).unwrap_or_else(|| "macOS".into())
+    }
+    #[cfg(target_os = "windows")]
+    {
+        run_quiet("cmd", &["/C", "ver"]).unwrap_or_else(|| "Windows".into())
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
@@ -522,3 +532,18 @@ pub fn run() {
     });
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_quiet_returns_output_or_none() {
+        let t = std::time::Instant::now();
+        assert_eq!(run_quiet("fork-no-such-program", &["--version"]), None);
+        #[cfg(target_os = "windows")]
+        assert!(run_quiet("cmd", &["/C", "echo", "hi"]).as_deref() == Some("hi"));
+        #[cfg(not(target_os = "windows"))]
+        assert!(run_quiet("echo", &["hi"]).as_deref() == Some("hi"));
+        assert!(t.elapsed() < HELPER_TIMEOUT);
+    }
+}
