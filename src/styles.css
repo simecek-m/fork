@@ -263,7 +263,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 /* 3. detail panel */
 .dpanel {
   position: relative; z-index: 3; flex: 0 0 372px; width: 372px; min-height: 0; display: flex; flex-direction: column;
-  background: var(--bg); border-left: 1px solid var(--line); font-size: calc(13px * var(--ts));
+  background: var(--panel); border-left: 1px solid var(--line); font-size: calc(13px * var(--ts));
 }
 .dpanel.overlay-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 12; box-shadow: var(--dialog-shadow); }
 .dp-backdrop { position: absolute; top: 0; right: 0; bottom: 0; z-index: 11; background: var(--overlay); }
@@ -278,7 +278,17 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .dp-title .head-chip { margin-top: 2px; }
 .dp-section { display: flex; flex-direction: column; gap: 8px; }
 .dp-hint { margin: 0; color: var(--muted); font-size: calc(12.5px * var(--ts)); line-height: 1.5; }
-.dp-body-text { padding: 10px 12px; white-space: pre-wrap; line-height: 1.55; }
+/* commit message body: paragraphs 10 px apart, list items 5 px apart */
+.msg { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; font-size: calc(13px * var(--ts)); line-height: 1.6; overflow-wrap: anywhere; }
+.msg p, .msg ul { margin: 0; }
+.msg ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.msg li { display: flex; gap: 8px; }
+.msg li > span:last-child { flex: 1; min-width: 0; }
+.msg-marker { flex: 0 0 auto; min-width: 10px; color: var(--accent); font-size: 15px; line-height: calc(13px * var(--ts) * 1.6); }
+.msg ul.ordered .msg-marker { font-size: inherit; line-height: inherit; font-weight: 700; font-variant-numeric: tabular-nums; }
+.msg code { font-family: var(--font-mono); font-size: 12px; background: var(--track); padding: 1px 5px; border-radius: 4px; }
+.msg-trailers { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.msg-trailers b { font-weight: 700; }
 .dpanel .dgrid { grid-template-columns: 92px minmax(0, 1fr); gap: 9px 12px; padding: 0; }
 .idline { display: flex; align-items: flex-start; gap: 4px; }
 .idline .icon-btn { flex: 0 0 26px; width: 26px; height: 22px; margin-top: -2px; }

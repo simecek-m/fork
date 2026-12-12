@@ -205,7 +205,6 @@ const cs = {
   'wcp.clean': 'Pracovní kopie je čistá – žádné změny od posledního commitu.',
   'wcp.staged': 'v indexu',
   'wcp.more': '… a dalších {count}',
-  'wcp.readonly': 'Jen pro čtení: aplikace nic nepřidává do indexu ani nevrací.',
   'wcp.loading': 'Načítám změny…',
   'kind.A': 'přidaný', 'kind.M': 'změněný', 'kind.D': 'smazaný', 'kind.R': 'přejmenovaný', 'kind.T': 'změněný typ', 'kind.U': 'v konfliktu', 'kind.?': 'nesledovaný',
   'ov.path': 'Složka',

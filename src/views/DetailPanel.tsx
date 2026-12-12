@@ -1,11 +1,12 @@
 // Detail panel on the right of the main window: whatever is selected – a commit, a branch,
 // the working copy – or an overview of the repository when nothing is.
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
   api, type Branch, type BranchInfo, type BranchRelation, type ChangedFile, type CommitDetail, type FileDiff, type ListCommit,
   type RepoRefs, type WorkingStatus,
 } from '../api';
 import { IconArrowDown, IconArrowUp, IconChevron, IconClose, IconCopy, IconWorking } from '../components/icons';
+import { parseMessage, type Span } from '../message';
 import { dateLong, dateWithZone, when } from '../format';
 import { count, num, t } from '../i18n';
 import { laneFg, laneHalo, laneVar } from '../tokens';
@@ -155,6 +156,33 @@ function BranchView({ name, refs, branchInfo, relations, colorOfCommit, onSelect
 }
 
 /** A branch name with its prefix (feature/, fix/…) muted. */
+/** The commit message body: paragraphs, lists, `code` and trailers, rendered without innerHTML. */
+function MessageBody({ body }: { body: string }) {
+  const blocks = useMemo(() => parseMessage(body), [body]);
+  const text = (ss: Span[]) => ss.map((s, i) => (s.code ? <code key={i}>{s.text}</code> : s.text));
+  return (
+    <div class="well selectable msg">
+      {blocks.map((b, i) => {
+        if (b.kind === 'para') return <p key={i}>{text(b.spans)}</p>;
+        if (b.kind === 'trailers') {
+          return (
+            <div key={i} class="msg-trailers">
+              {b.items.map((x, j) => <div key={j}><b>{x.key}:</b> {x.value}</div>)}
+            </div>
+          );
+        }
+        return (
+          <ul key={i} class={b.ordered ? 'ordered' : undefined}>
+            {b.items.map((it, j) => (
+              <li key={j}><span class="msg-marker" aria-hidden="true">{b.ordered ? it.marker : '•'}</span><span>{text(it.spans)}</span></li>
+            ))}
+          </ul>
+        );
+      })}
+    </div>
+  );
+}
+
 export function BranchName({ name }: { name: string }) {
   const i = name.lastIndexOf('/');
   if (i < 0) return <>{name}</>;
@@ -229,7 +257,6 @@ function WorkingView({ refs, dirty }: Props) {
             ))}
             {st.total > st.files.length && <div class="file-row muted small">{t('wcp.more', { count: num(st.total - st.files.length) })}</div>}
           </div>
-          <p class="dp-hint">{t('wcp.readonly')}</p>
         </div>
       )}
     </div>
@@ -320,7 +347,7 @@ function CommitView({ id, colorOf, branches, onOpen, onCopyId }: {
               {shown.branches.length === 0 && <span class="muted">{t('detail.notOnBranch')}</span>}
             </span>
           </div>
-          {shown.body && <div class="well selectable dp-body-text">{shown.body}</div>}
+          {shown.body && <MessageBody body={shown.body} />}
           <div class="dp-section">
             <div class="section-label">
               {t('detail.files', { count: shown.fileCount })}

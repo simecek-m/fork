@@ -109,18 +109,20 @@ const light: typeof dark = {
 const flat: Record<ThemeName, Record<string, string>> = {
   dark: {
     bg: '#19181E', hist: '#1F1D25', menu: '#2A2731', text: '#F1EFF5', muted: '#A9A4B5', line: 'rgba(255,255,255,.08)',
-    border: '#383541', accent: '#A78BFA', sel: '#342E4A', pick: 'rgba(255,255,255,.08)', well: 'rgba(255,255,255,.05)',
-    track: 'rgba(255,255,255,.10)', iconBg: '#33295A', add: '#86EFAC', del: '#FDA4AF', sideSel: '#33295A', sideSelFg: '#D9CCFF',
+    border: '#383541', accent: '#A78BFA', sel: '#342E4A', pick: '#2E2842', well: 'rgba(167,139,250,.07)',
+    track: 'rgba(180,160,255,.13)', iconBg: '#33295A', add: '#86EFAC', del: '#FDA4AF', sideSel: '#33295A', sideSelFg: '#D9CCFF',
     overlay: 'rgba(10,8,16,.55)',
     // the old names, so shared components (menus, graph dots) follow the flat panels
-    ground: '#19181E', panel: '#1F1D25',
+    ground: '#19181E',
+    // the detail panel; shared components outside the panels follow `hist` or `menu`
+    panel: '#1D1B25',
   },
   light: {
     bg: '#F3F1F8', hist: '#FFFFFF', menu: '#FFFFFF', text: '#1C1A22', muted: '#5E5A6B', line: 'rgba(28,26,34,.10)',
-    border: '#DCD7E8', accent: '#6D4AE0', sel: '#EEE8FD', pick: 'rgba(28,26,34,.07)', well: 'rgba(28,26,34,.045)',
-    track: 'rgba(28,26,34,.09)', iconBg: '#EAE3FD', add: '#15803D', del: '#BE123C', sideSel: '#E2D9FC', sideSelFg: '#4B2FB5',
+    border: '#DCD7E8', accent: '#6D4AE0', sel: '#EEE8FD', pick: '#E6DFFA', well: 'rgba(109,74,224,.05)',
+    track: 'rgba(109,74,224,.10)', iconBg: '#EAE3FD', add: '#15803D', del: '#BE123C', sideSel: '#E2D9FC', sideSelFg: '#4B2FB5',
     overlay: 'rgba(28,26,34,.3)',
-    ground: '#F3F1F8', panel: '#FFFFFF',
+    ground: '#F3F1F8', panel: '#FAF9FE',
   },
 };
 

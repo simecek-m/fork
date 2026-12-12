@@ -50,7 +50,7 @@ export function GraphCell({ row, colorOf, width, height, isHead, wc }: {
       )}
       {paths}
       {isHead && <circle cx={cx} cy={mid} r="6.5" fill="none" stroke={color} stroke-opacity=".35" stroke-width="3" />}
-      <circle cx={cx} cy={mid} r="4" fill={merge ? 'var(--panel)' : color} stroke={color} stroke-width="2" />
+      <circle cx={cx} cy={mid} r="4" fill={merge ? 'var(--hist)' : color} stroke={color} stroke-width="2" />
     </svg>
   );
 }

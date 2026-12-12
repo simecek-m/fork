@@ -201,7 +201,6 @@ const en: Dict = {
   'wcp.clean': 'The working copy is clean – no changes since the last commit.',
   'wcp.staged': 'staged',
   'wcp.more': '… and {count} more',
-  'wcp.readonly': 'Read-only: the app never stages or reverts anything.',
   'wcp.loading': 'Loading changes…',
   'kind.A': 'added', 'kind.M': 'modified', 'kind.D': 'deleted', 'kind.R': 'renamed', 'kind.T': 'type changed', 'kind.U': 'conflicted', 'kind.?': 'untracked',
   'ov.path': 'Folder',
