@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
     "icons": "tauri icon src-tauri/icons/icon-source.png && tauri icon src-tauri/icons/icon-macos-source.png -o src-tauri/icons/mac && node scripts/mac-icon.mjs",
-    "test": "node scripts/check-message.ts"
+    "test": "node scripts/check.ts"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.1",

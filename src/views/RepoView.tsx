@@ -428,6 +428,7 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   const n = rows.length + off;
   const panel = (overlay: boolean) => (
     <DetailPanel sel={sel} refs={refs} overlay={overlay} underControls={isWin} branchInfo={focusInfo} relations={relations}
+      labelsOf={(id) => rows.find((r) => r.id === id)?.refs ?? []}
       dirty={dirty} total={total} colorOfCommit={colorOfCommit}
       canStep={{ prev: selPos > 0, next: selPos >= 0 && (selPos < n - 1 || !done) }}
       onStep={(d) => selPos >= 0 && selectPos(selPos + d)}

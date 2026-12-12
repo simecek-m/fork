@@ -107,15 +107,15 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .icon-btn:disabled { opacity: .35; cursor: default; box-shadow: none; }
 
 /* window buttons (Windows): over the right end of the top row */
-.winctl { position: absolute; top: 0; right: 0; z-index: 30; display: flex; height: 40px; }
+.winctl { position: absolute; top: 0; right: 0; z-index: 30; display: flex; height: 34px; }
 .winctl button {
-  width: 46px; height: 40px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text); padding: 0;
+  width: 44px; height: 34px; display: grid; place-items: center; border: 0; background: transparent; color: var(--text); padding: 0;
   cursor: default;
 }
 .winctl button:hover { background: var(--pick); }
 .winctl button.close:hover { background: #C42B1C; color: #fff; }
-.under-controls { padding-right: 146px !important; }
-.welcome-drag { position: fixed; top: 0; left: 0; right: 138px; height: 40px; z-index: 5; }
+.under-controls { padding-right: 140px !important; }
+.welcome-drag { position: fixed; top: 0; left: 0; right: 132px; height: 40px; z-index: 5; }
 
 /* 1. sidebar */
 .side { position: relative; z-index: 3; flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
@@ -267,11 +267,56 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 }
 .dpanel.overlay-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 12; box-shadow: var(--dialog-shadow); }
 .dp-backdrop { position: absolute; top: 0; right: 0; bottom: 0; z-index: 11; background: var(--overlay); }
-.dp-head { flex: 0 0 40px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; border-bottom: 1px solid var(--line); }
-.dp-arrows { display: flex; gap: 2px; }
-.dp-arrows .icon-btn { width: 28px; height: 28px; }
+.dp-head { flex: 0 0 52px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 18px; }
+.dp-head .dp-kicker {
+  margin: 0; font-family: inherit; font-size: calc(11px * var(--ts)); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted);
+  white-space: nowrap;
+}
+.dp-nav, .dp-copy {
+  flex: 0 0 30px; width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted);
+}
+.dp-copy { flex-basis: 26px; width: 26px; height: 26px; }
+.dp-nav:hover:not(:disabled), .dp-copy:hover { background: var(--hover); color: var(--text); }
+.dp-nav:disabled { opacity: .35; cursor: default; }
 .dp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.dp-pad { display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 24px; }
+.dp-pad { display: flex; flex-direction: column; gap: 14px; padding: 2px 18px 18px; }
+/* commit: subject → refs → message → metadata → changed files */
+.dp-commit { display: flex; flex-direction: column; gap: 16px; padding: 2px 18px 18px; }
+.dp-subject h3 { margin: 0; font-family: var(--font-head); font-size: calc(17px * var(--ts)); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.dp-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dp-refs .ref { height: 19px; padding: 0 7px; border-radius: 6px; font-size: 11px; }
+.dp-meta {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px 12px; align-items: center; padding: 14px 0;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: calc(13px * var(--ts));
+}
+.dp-meta > * { min-width: 0; }
+.dp-author { display: flex; align-items: center; gap: 8px; }
+.avatar {
+  flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; background: var(--track); display: grid; place-items: center;
+  font-size: 10px; font-weight: 700;
+}
+.dp-author .small { font-size: 12px; }
+.dp-id { display: flex; align-items: center; gap: 4px; }
+.dp-id .mono { flex: 1; min-width: 0; font-size: 12px; }
+.dp-parents { display: flex; flex-wrap: wrap; gap: 6px; }
+.dp-parent {
+  height: 24px; padding: 0 7px; border: 1px solid var(--border); border-radius: 6px; background: transparent;
+  font-family: var(--font-mono); font-size: 12px;
+}
+.dp-parent:hover { background: var(--hover); }
+.dp-branches { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.dp-branch { display: inline-flex; align-items: center; gap: 6px; font-size: calc(12.5px * var(--ts)); }
+.dp-branch .prefix { color: var(--muted); }
+.dp-files { display: flex; flex-direction: column; gap: 6px; }
+.dp-files-head { display: flex; gap: 8px; font-size: calc(11px * var(--ts)); font-weight: 700; color: var(--muted); }
+.dp-file-list { display: flex; flex-direction: column; margin: 0 -8px; }
+.dp-file {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 8px; border: 0; border-radius: 7px;
+  background: transparent; text-align: left; color: var(--text);
+}
+.dp-file-path { flex: 1; min-width: 0; font-size: 11.5px; }
+.dp-num { flex: 0 0 30px; text-align: right; font-size: 11.5px; }
 .dp-title { display: flex; align-items: flex-start; gap: 10px; }
 .dp-title .dot8, .dp-title svg { margin-top: 6px; }
 .dp-title h3 { margin: 0; flex: 1; min-width: 0; font-family: var(--font-head); font-size: calc(16px * var(--ts)); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
@@ -279,13 +324,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .dp-section { display: flex; flex-direction: column; gap: 8px; }
 .dp-hint { margin: 0; color: var(--muted); font-size: calc(12.5px * var(--ts)); line-height: 1.5; }
 /* commit message body: paragraphs 10 px apart, list items 5 px apart */
-.msg { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; font-size: calc(13px * var(--ts)); line-height: 1.6; overflow-wrap: anywhere; }
+.msg { display: flex; flex-direction: column; gap: 10px; font-size: calc(13px * var(--ts)); line-height: 1.6; overflow-wrap: anywhere; }
 .msg p, .msg ul { margin: 0; }
 .msg ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 5px; }
-.msg li { display: flex; gap: 8px; }
+.msg li { display: flex; gap: 10px; }
 .msg li > span:last-child { flex: 1; min-width: 0; }
-.msg-marker { flex: 0 0 auto; min-width: 10px; color: var(--accent); font-size: 15px; line-height: calc(13px * var(--ts) * 1.6); }
-.msg ul.ordered .msg-marker { font-size: inherit; line-height: inherit; font-weight: 700; font-variant-numeric: tabular-nums; }
+.msg-marker { flex: 0 0 auto; min-width: 8px; color: var(--accent); font-weight: 700; font-size: 15px; line-height: 1; margin-top: 4px; }
+.msg ul.ordered .msg-marker { font-size: calc(13px * var(--ts)); line-height: 1.6; margin-top: 0; font-variant-numeric: tabular-nums; }
 .msg code { font-family: var(--font-mono); font-size: 12px; background: var(--track); padding: 1px 5px; border-radius: 4px; }
 .msg-trailers { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
 .msg-trailers b { font-weight: 700; }
@@ -294,7 +339,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .idline .icon-btn { flex: 0 0 26px; width: 26px; height: 22px; margin-top: -2px; }
 .rel { display: flex; gap: 12px; flex-wrap: wrap; }
 .small { font-size: calc(12px * var(--ts)); }
-.kind { flex: 0 0 16px; width: 16px; text-align: center; font-size: 11px; font-weight: 700; }
+.kind { flex: 0 0 14px; width: 14px; text-align: center; font-size: 11px; font-weight: 700; }
 .clink {
   display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 2px 6px; margin: -2px -6px; border: 0; border-radius: var(--r-control);
   background: transparent; text-align: left; font-size: inherit;
@@ -429,3 +474,46 @@ mark.hit { background: transparent; color: var(--accent); font-weight: 800; }
 .pal-foot { flex: 0 0 auto; display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
 .app-toast { position: fixed; z-index: 50; left: 50%; bottom: 24px; transform: translateX(-50%); box-shadow: var(--menu-shadow); padding: 8px 16px; }
 
+/* ---------------------------------------------------------- diff window */
+.diffwin { height: 100vh; display: flex; flex-direction: column; background: var(--hist); color: var(--text); }
+.dw-head {
+  flex: 0 0 52px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 18px; background: var(--panel); min-width: 0;
+}
+.dw-head.mac { padding-left: 84px; }
+.dw-head.under-controls { padding-right: 140px !important; }
+.kind-chip { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 6px; background: var(--track); display: grid; place-items: center; }
+.dw-path { flex: 0 1 auto; min-width: 0; font-size: 13px; }
+.dw-sum { flex: 0 0 auto; font-size: 12px; white-space: nowrap; }
+.seg { flex: 0 0 auto; display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--track); }
+.seg button {
+  height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted);
+  font-size: calc(12px * var(--ts)); font-weight: 600; white-space: nowrap;
+}
+.seg button.on { background: var(--hist); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.18); }
+.dw-nav { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; }
+.dw-count { font-size: calc(12px * var(--ts)); min-width: 36px; text-align: center; font-variant-numeric: tabular-nums; }
+.dw-commit {
+  flex: 0 0 34px; display: flex; align-items: center; gap: 8px; padding: 0 18px; background: var(--panel);
+  border-bottom: 1px solid var(--line); font-size: calc(12.5px * var(--ts)); min-width: 0;
+}
+.dw-commit .mono { font-size: 12px; color: var(--muted); }
+.dw-subject { flex: 0 1 auto; min-width: 0; font-weight: 600; }
+.dw-by { flex: 0 0 auto; white-space: nowrap; }
+.dw-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.diffwin .diff { max-height: none; background: transparent; line-height: 22px; font-size: 12px; outline: none; }
+.diffwin .diff td.no { width: 48px; min-width: 48px; opacity: 1; }
+.diffwin .diff tr.add, .diffwin .diff tr.del { background: none; }
+.diffwin .diff tr.add td, .diffwin .diff td.add { background: color-mix(in srgb, var(--add) 8%, transparent); }
+.diffwin .diff tr.add td.no, .diffwin .diff td.no.add { background: color-mix(in srgb, var(--add) 14%, transparent); }
+.diffwin .diff tr.del td, .diffwin .diff td.del { background: color-mix(in srgb, var(--del) 8%, transparent); }
+.diffwin .diff tr.del td.no, .diffwin .diff td.no.del { background: color-mix(in srgb, var(--del) 14%, transparent); }
+.diffwin .diff td.sign.add { color: var(--add); }
+.diffwin .diff td.sign.del { color: var(--del); }
+.diffwin .diff tr.hunk td { background: var(--well); color: var(--muted); padding: 0 12px; }
+.diffwin .diff td.empty { background: var(--well); }
+.diffwin .diff td.eof { color: var(--muted); font-style: italic; }
+.diff table.split { table-layout: fixed; width: 100%; }
+.diff table.split col.c-no { width: 56px; }
+.diff table.split col.c-sign { width: 22px; }
+.diff table.split td.code { white-space: pre-wrap; word-break: break-all; }
+.diff table.split td.half + td.no { border-left: 1px solid var(--line); }

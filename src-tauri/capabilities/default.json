@@ -1,9 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the main and settings windows. The app is read-only – no file write permissions.",
+  "description": "Permissions for the main, diff and settings windows. The app is read-only – no file write permissions.",
   "windows": [
     "main",
+    "diff-*",
     "settings"
   ],
   "permissions": [

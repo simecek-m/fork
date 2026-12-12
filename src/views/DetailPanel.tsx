@@ -2,14 +2,16 @@
 // the working copy – or an overview of the repository when nothing is.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
-  api, type Branch, type BranchInfo, type BranchRelation, type ChangedFile, type CommitDetail, type FileDiff, type ListCommit,
+  api, type Branch, type BranchInfo, type BranchRelation, type CommitDetail, type ListCommit, type RefLabel,
   type RepoRefs, type WorkingStatus,
 } from '../api';
-import { IconArrowDown, IconArrowUp, IconChevron, IconClose, IconCopy, IconWorking } from '../components/icons';
+import { KindLetter, PathName } from '../components/DiffView';
+import { IconArrowDown, IconArrowUp, IconClose, IconCopy, IconWorking } from '../components/icons';
 import { parseMessage, type Span } from '../message';
 import { dateLong, dateWithZone, when } from '../format';
 import { count, num, t } from '../i18n';
 import { laneFg, laneHalo, laneVar } from '../tokens';
+import { RefChip } from './graph';
 
 export type Sel = { kind: 'commit'; id: string } | { kind: 'branch'; name: string } | { kind: 'wc' } | null;
 
@@ -25,6 +27,8 @@ interface Props {
   dirty: number | null;
   total: number | null;
   colorOfCommit: (id: string) => number;
+  /** Branch, tag and HEAD labels that point at a commit (as in the graph). */
+  labelsOf: (id: string) => RefLabel[];
   canStep: { prev: boolean; next: boolean };
   onStep: (delta: number) => void;
   onSelectCommit: (id: string) => void;
@@ -39,18 +43,16 @@ export function DetailPanel(p: Props) {
   return (
     <aside class={'dpanel' + (p.overlay ? ' overlay-panel' : '')} aria-label={t('panel.label')}>
       <div class={'dp-head' + (p.underControls ? ' under-controls' : '')} data-tauri-drag-region>
-        <div class="dp-arrows">
-          <button type="button" class="icon-btn flat hov" aria-label={t('panel.prev', { key: '↑' })} title={t('panel.prev', { key: '↑' })}
-            disabled={!stepping || !p.canStep.prev} onClick={() => p.onStep(-1)}>
-            <IconArrowUp size={14} />
-          </button>
-          <button type="button" class="icon-btn flat hov" aria-label={t('panel.next', { key: '↓' })} title={t('panel.next', { key: '↓' })}
-            disabled={!stepping || !p.canStep.next} onClick={() => p.onStep(1)}>
-            <IconArrowDown size={14} />
-          </button>
-        </div>
-        <h2 data-tauri-drag-region>{title}</h2>
+        <h2 class="dp-kicker" data-tauri-drag-region>{title}</h2>
         <span class="drag-fill" data-tauri-drag-region />
+        <button type="button" class="dp-nav" aria-label={t('panel.prev', { key: '↑' })} title={t('panel.prev', { key: '↑' })}
+          disabled={!stepping || !p.canStep.prev} onClick={() => p.onStep(-1)}>
+          <IconArrowUp size={14} />
+        </button>
+        <button type="button" class="dp-nav" aria-label={t('panel.next', { key: '↓' })} title={t('panel.next', { key: '↓' })}
+          disabled={!stepping || !p.canStep.next} onClick={() => p.onStep(1)}>
+          <IconArrowDown size={14} />
+        </button>
         {p.overlay && (
           <button type="button" class="icon-btn flat hov" aria-label={t('panel.close')} title={t('panel.close')} onClick={p.onClose}>
             <IconClose size={13} />
@@ -60,7 +62,7 @@ export function DetailPanel(p: Props) {
       <div class="dp-body" role="region" aria-live="polite" aria-label={title}>
         {!sel && <Overview {...p} />}
         {sel?.kind === 'commit' && <CommitView key={sel.id} id={sel.id} colorOf={p.colorOfCommit} branches={p.refs.branches}
-          onOpen={p.onSelectCommit} onCopyId={p.onCopyId} />}
+          labels={p.labelsOf(sel.id)} onOpen={p.onSelectCommit} onCopyId={p.onCopyId} />}
         {sel?.kind === 'branch' && <BranchView name={sel.name} {...p} />}
         {sel?.kind === 'wc' && <WorkingView {...p} />}
       </div>
@@ -161,7 +163,7 @@ function MessageBody({ body }: { body: string }) {
   const blocks = useMemo(() => parseMessage(body), [body]);
   const text = (ss: Span[]) => ss.map((s, i) => (s.code ? <code key={i}>{s.text}</code> : s.text));
   return (
-    <div class="well selectable msg">
+    <div class="selectable msg">
       {blocks.map((b, i) => {
         if (b.kind === 'para') return <p key={i}>{text(b.spans)}</p>;
         if (b.kind === 'trailers') {
@@ -263,27 +265,14 @@ function WorkingView({ refs, dirty }: Props) {
   );
 }
 
-function KindLetter({ kind }: { kind: string }) {
-  const color = kind === 'A' || kind === '?' ? 'var(--add)' : kind === 'D' || kind === 'U' ? 'var(--del)' : 'var(--muted)';
-  return <span class="kind" style={{ color }} aria-label={t(`kind.${kind}` as 'kind.M')}>{kind}</span>;
-}
 
 // ------------------------------------------------------------------ commit
 
-function CommitView({ id, colorOf, branches, onOpen, onCopyId }: {
-  id: string; colorOf: (id: string) => number; branches: Branch[]; onOpen: (id: string) => void; onCopyId: (id: string) => void;
+function CommitView({ id, colorOf, branches, labels, onOpen, onCopyId }: {
+  id: string; colorOf: (id: string) => number; branches: Branch[]; labels: RefLabel[]; onOpen: (id: string) => void; onCopyId: (id: string) => void;
 }) {
   const [d, setD] = useState<CommitDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  // Files whose diff is expanded (key = path).
-  const [open, setOpen] = useState<Set<string>>(new Set());
-  const toggle = (path: string) =>
-    setOpen((o) => {
-      const n = new Set(o);
-      if (n.has(path)) n.delete(path);
-      else n.add(path);
-      return n;
-    });
 
   useEffect(() => {
     let live = true;
@@ -295,97 +284,78 @@ function CommitView({ id, colorOf, branches, onOpen, onCopyId }: {
 
   const shown = d && d.id === id ? d : null;
   const sameDate = shown && shown.author.time === shown.committer.time;
-  const sameCommitter = shown && shown.author.email === shown.committer.email && shown.author.name === shown.committer.name;
   const branchColor = (name: string) => branches.find((b) => b.name === name)?.color ?? 0;
+  const openDiff = (path: string) => { if (shown) api.openDiff(shown.id, path, colorOf(shown.id)); };
 
   return (
-    <div class="dp-pad">
-      <div class="dp-title">
-        <span class="dot8" style={{ marginTop: '7px', background: laneVar(colorOf(id)) }} />
+    <div class="dp-commit">
+      <div class="dp-subject">
         <h3 class="selectable">{shown ? shown.subject : err ?? t('detail.loading')}</h3>
+        {labels.length > 0 && <div class="dp-refs">{labels.map((r) => <RefChip key={r.kind + r.name} r={r} />)}</div>}
       </div>
       {shown && (
         <>
-          <div class="dgrid">
-            <span class="muted">{t('detail.commit')}</span>
-            <span class="idline">
-              <span class="mono selectable small" style={{ wordBreak: 'break-all' }}>{shown.id}</span>
-              <button type="button" class="icon-btn flat hov" aria-label={t('detail.copyId')} title={t('detail.copyId')} onClick={() => onCopyId(shown.id)}>
+          {shown.body && <MessageBody body={shown.body} />}
+          <div class="dp-meta">
+            <span class="muted">{t('detail.author')}</span>
+            <span class="dp-author selectable" title={`${shown.author.name} <${shown.author.email}>`}>
+              <span class="avatar" aria-hidden="true">{initials(shown.author.name)}</span>
+              <span class="ellipsis">{shown.author.name} <span class="muted small">{shown.author.email}</span></span>
+            </span>
+            <span class="muted">{t('detail.date')}</span>
+            <span title={sameDate ? undefined : `${t('detail.commitDate')}: ${dateWithZone(shown.committer.time, shown.committer.offset)}`}>
+              {dateWithZone(shown.author.time, shown.author.offset)}
+            </span>
+            <span class="muted">{t('detail.id')}</span>
+            <span class="dp-id">
+              <span class="mono ellipsis selectable" title={shown.id}>{shown.id}</span>
+              <button type="button" class="dp-copy" aria-label={t('detail.copyId')} title={t('detail.copyId')} onClick={() => onCopyId(shown.id)}>
                 <IconCopy size={13} />
               </button>
             </span>
-            <span class="muted">{t('detail.author')}</span>
-            <span class="selectable">{shown.author.name} <span class="muted">&lt;{shown.author.email}&gt;</span></span>
-            {!sameCommitter && (
-              <>
-                <span class="muted">{t('detail.committer')}</span>
-                <span class="selectable">{shown.committer.name} <span class="muted">&lt;{shown.committer.email}&gt;</span></span>
-              </>
-            )}
-            <span class="muted">{sameDate ? t('detail.date') : t('detail.authorDate')}</span>
-            <span>{dateWithZone(shown.author.time, shown.author.offset)}</span>
-            {!sameDate && (
-              <>
-                <span class="muted">{t('detail.commitDate')}</span>
-                <span>{dateWithZone(shown.committer.time, shown.committer.offset)}</span>
-              </>
-            )}
             <span class="muted">{t('detail.parents')}</span>
-            <span style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            <span class="dp-parents">
               {shown.parents.map((p) => (
-                <button type="button" key={p} class="pill-btn hov" style={{ color: laneFg(colorOf(p)) }} onClick={() => onOpen(p)} title={p}>{p.slice(0, 7)}</button>
+                <button type="button" key={p} class="dp-parent" style={{ color: laneFg(colorOf(p)) }} onClick={() => onOpen(p)} title={p}>{p.slice(0, 7)}</button>
               ))}
               {shown.parents.length === 0 && <span class="muted">{t('detail.root')}</span>}
             </span>
             <span class="muted">{t('detail.branches')}</span>
-            <span style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-              {shown.branches.map((b) => {
-                const c = branchColor(b);
-                return <span key={b} class="ref" style={{ borderColor: laneVar(c), color: laneFg(c) }}>{b}</span>;
-              })}
-              {shown.tags.map((g) => <span key={g} class="ref" style={{ background: 'var(--track)', color: 'var(--text)' }}>{g}</span>)}
+            <span class="dp-branches">
+              {shown.branches.map((b) => (
+                <span key={b} class="dp-branch"><span class="dot7" style={{ background: laneVar(branchColor(b)) }} /><BranchName name={b} /></span>
+              ))}
               {shown.branches.length === 0 && <span class="muted">{t('detail.notOnBranch')}</span>}
             </span>
           </div>
-          {shown.body && <MessageBody body={shown.body} />}
-          <div class="dp-section">
-            <div class="section-label">
-              {t('detail.files', { count: shown.fileCount })}
+          <div class="dp-files">
+            <div class="dp-files-head">
+              <span>{t('detail.files', { count: num(shown.fileCount) })}</span>
               {shown.fileCount > 0 && (
-                <span style={{ marginLeft: '8px' }}>
-                  <span style={{ color: 'var(--add)' }}>+{shown.additions}</span> <span style={{ color: 'var(--del)' }}>−{shown.deletions}</span>
-                </span>
+                <span class="mono"><span style={{ color: 'var(--add)' }}>+{num(shown.additions)}</span> <span style={{ color: 'var(--del)' }}>−{num(shown.deletions)}</span></span>
               )}
             </div>
-            {shown.files.length > 0 && (
-              <div class="well" style={{ overflow: 'hidden' }}>
-                {shown.files.map((f) => {
-                  const expanded = open.has(f.path);
-                  const diffId = `diff-${f.path}`;
-                  return (
+            <div class="dp-file-list" role="list">
+              {shown.files.map((f) => (
+                <button type="button" role="listitem" class="dp-file row-hover" key={f.path + f.kind}
+                  title={(f.oldPath ? `${f.oldPath} → ${f.path}` : f.path) + '\n' + t('diff.open')}
+                  onClick={() => openDiff(f.path)} onDblClick={() => openDiff(f.path)}>
+                  <KindLetter kind={f.kind} />
+                  <span class="mono ellipsis dp-file-path"><PathName path={f.path} /></span>
+                  {f.binary ? (
+                    <span class="muted small">{t('detail.binary')}</span>
+                  ) : (
                     <>
-                      <button type="button" class="file-row" key={f.path + f.kind} aria-expanded={expanded} aria-controls={expanded ? diffId : undefined}
-                        onClick={() => toggle(f.path)} title={(f.oldPath ? `${f.oldPath} → ${f.path}` : f.path) + ' · ' + t(expanded ? 'detail.hideDiff' : 'detail.showDiff')}>
-                        <IconChevron size={12} class="chev" />
-                        <KindLetter kind={f.kind} />
-                        <span class="mono ellipsis small" style={{ flex: 1, minWidth: 0 }}>{f.oldPath ? `${f.oldPath} → ${f.path}` : f.path}</span>
-                        {f.binary ? (
-                          <span class="muted small">{t('detail.binary')}</span>
-                        ) : (
-                          <span class="mono small" style={{ whiteSpace: 'nowrap' }}>
-                            <span style={{ color: 'var(--add)' }}>+{f.additions}</span> <span style={{ color: 'var(--del)' }}>−{f.deletions}</span>
-                          </span>
-                        )}
-                      </button>
-                      {expanded && <DiffView key={diffId} domId={diffId} commit={shown.id} file={f} />}
+                      <span class="mono dp-num" style={{ color: 'var(--add)' }}>+{num(f.additions)}</span>
+                      <span class="mono dp-num" style={{ color: 'var(--del)' }}>−{num(f.deletions)}</span>
                     </>
-                  );
-                })}
-                {shown.fileCount > shown.files.length && (
-                  <div class="file-row muted">{t('detail.filesMore', { count: count('plural.file', shown.fileCount - shown.files.length) })}</div>
-                )}
-              </div>
-            )}
+                  )}
+                </button>
+              ))}
+              {shown.fileCount > shown.files.length && (
+                <div class="dp-file muted">{t('detail.filesMore', { count: count('plural.file', shown.fileCount - shown.files.length) })}</div>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -393,50 +363,7 @@ function CommitView({ id, colorOf, branches, onOpen, onCopyId }: {
   );
 }
 
-/** Inline unified diff of one file: hunk headers, old/new line numbers, +/− colouring. */
-function DiffView({ commit, file, domId }: { commit: string; file: ChangedFile; domId: string }) {
-  const [d, setD] = useState<FileDiff | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    api.fileDiff(commit, file.path, file.oldPath).then((x) => live && setD(x)).catch((e) => live && setErr(String(e)));
-    return () => {
-      live = false;
-    };
-  }, [commit, file.path]);
-
-  let body: preact.ComponentChildren;
-  if (err) body = <div class="note">{err}</div>;
-  else if (!d) body = <div class="note">{t('diff.loading')}</div>;
-  else if (d.binary || file.binary) body = <div class="note">{t('diff.binary')}</div>;
-  else if (d.tooLarge) body = <div class="note">{t('diff.tooLarge')}</div>;
-  else if (!d.hunks.length) body = <div class="note">{t('diff.empty')}</div>;
-  else
-    body = (
-      <>
-        <table class="selectable">
-          <tbody>
-            {d.hunks.map((h, hi) => (
-              <>
-                <tr class="hunk" key={'h' + hi}><td class="no" /><td class="no" /><td class="sign" /><td>{h.header}</td></tr>
-                {h.lines.map((l, li) => (
-                  <tr key={hi + ':' + li} class={l.kind === '+' ? 'add' : l.kind === '-' ? 'del' : l.kind === '\\' ? 'eof' : undefined}>
-                    <td class="no">{l.oldNo ?? ''}</td>
-                    <td class="no">{l.newNo ?? ''}</td>
-                    <td class="sign">{l.kind === '\\' ? '' : l.kind === ' ' ? '' : l.kind === '-' ? '−' : '+'}</td>
-                    <td>{l.kind === '\\' ? t('diff.noNewline') : l.text}</td>
-                  </tr>
-                ))}
-              </>
-            ))}
-          </tbody>
-        </table>
-        {d.truncated && <div class="note">{t('diff.truncated', { shown: num(d.hunks.reduce((n, h) => n + h.lines.length, 0)), total: num(d.totalLines) })}</div>}
-      </>
-    );
-  return (
-    <div id={domId} class="diff" role="region" aria-label={t('diff.label', { path: file.path })} tabIndex={0}>
-      {body}
-    </div>
-  );
+/** Up to two initials for the author circle. */
+function initials(name: string): string {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 }

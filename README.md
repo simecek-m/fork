@@ -52,7 +52,7 @@ Sample repository from the design: `scripts/sample-repo.sh /path/web-shop`.
 
 **Main window** (variant C): one window, three flat parts side by side: sidebar | History | detail panel
 (372 px), separated by hairlines, no raised cards or shadows, radii 7–8 px. The window title is just "Fork".
-There is no dialog and no second window: everything selected shows in the detail panel. Below ~1,150 px of
+There is no dialog: everything selected shows in the detail panel; only file diffs open in their own window. Below ~1,150 px of
 width the panel hides and opens over the graph when a commit or the working copy is selected (Esc or a click
 beside it closes it). The sidebar and the Author, ID and When columns can be resized (drag, or the arrow keys
 on a column handle; double-click restores the default) and are saved per repository.
@@ -109,10 +109,17 @@ The watcher stops when the repository is closed; Fork itself never writes to `.g
 **Detail panel**: the selection – a commit, a branch, the working copy – or, with nothing selected, an
 overview of the repository (folder, HEAD, branch, tag and commit counts, working copy). The ↑ / ↓ buttons in its
 header and the arrow keys in the graph move through the commits (the working copy first) and the detail follows
-at once. A commit shows its full message, full ID with copy, author and e-mail, author and commit dates (when
-they differ), clickable parents, branches and tags containing it, and changed files with +/−. Clicking a file
-(or Enter on it) expands its diff inline: hunk headers, old and new line numbers, +/− colours. Binary files and
-files over 4 MB show a note instead, diffs longer than 5,000 lines are cut off.
+at once. A commit shows, top to bottom: the subject with the branch and tag labels at it; the message formatted
+(paragraphs with git's hard wraps joined, bullet and numbered lists, `code`, trailers such as Refs: muted); author
+with initials and e-mail, date, full ID with copy, clickable parents and the branches containing it; the changed
+files with +/−.
+
+**Diff window**: clicking a file (or Enter on it) opens its diff in a separate non-modal window, one per commit;
+another file of the same commit reuses it. The header shows the kind, the path (copyable), +/−, Unified / Side by
+side (remembered), and previous / next file with "1 / 4" (Alt+↑/↓, ⌥↑/⌥↓ on macOS); a second row the commit (ID,
+subject, author, time). Esc closes it; opening another repository closes all diff windows. Side by side pairs a
+run of deleted lines with the added lines after it. Binary files and files over 4 MB show a note instead, diffs
+longer than 5,000 lines are cut off.
 
 **Command palette**: Ctrl+K / ⌘K (also Ctrl+Shift+P / ⇧⌘P), the ⌘ button in the History header or
 View › Command Palette… on macOS. One search over commands, branches, tags and commits, case- and

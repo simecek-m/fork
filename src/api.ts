@@ -6,6 +6,7 @@ export interface Branch { name: string; tip: string; kind: BranchKind; isHead: b
 export interface Tag { name: string; target: string }
 export type Head = { kind: 'branch'; name: string; target: string | null } | { kind: 'detached'; target: string };
 export interface RepoRefs { root: string; name: string; head: Head; branches: Branch[]; tags: Tag[] }
+export interface DiffTarget { commit: string; path: string; color: number }
 export interface RefLabel { kind: 'branch' | 'tag' | 'head'; name: string; isHead: boolean; color: number }
 export interface Segment { half: 0 | 1; from: number; to: number; lane: number }
 export interface GraphRow {
@@ -81,6 +82,9 @@ export const api = {
   /** Palette search over all commits (ID prefix or message); a newer call cancels the running one. */
   searchCommits: (query: string, limit: number) => invoke<ListCommit[]>('search_commits', { query, limit }),
   fileDiff: (id: string, path: string, oldPath: string | null) => invoke<FileDiff>('file_diff', { id, path, oldPath }),
+  /** Shows a file of a commit in the diff window (opens it, or switches the open one). */
+  openDiff: (commit: string, path: string, color: number) => invoke<void>('open_diff', { commit, path, color }),
+  diffTarget: () => invoke<DiffTarget | null>('diff_target'),
   /** A branch for the focus and the detail panel. */
   branchInfo: (name: string) => invoke<BranchInfo>('branch_info', { name }),
   /** Changed files in the working copy (read-only). */

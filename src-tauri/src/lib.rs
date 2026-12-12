@@ -26,6 +26,8 @@ pub struct AppState {
     generation: Arc<AtomicU64>,
     /// Each palette search bumps this; an older search stops when it sees a newer one.
     search: Arc<AtomicU64>,
+    /// The file each diff window shows (by window label); a window reads it when it opens.
+    diff: Mutex<std::collections::HashMap<String, DiffTarget>>,
 }
 
 fn now_ms() -> i64 {
@@ -156,7 +158,11 @@ async fn open_repo(app: AppHandle, state: State<'_, AppState>, path: String) -> 
 
     let new_session = session::start(&app, state.generation.clone(), root, refs.clone(), page_size);
     let generation = new_session.generation;
-    *state.session.lock().unwrap() = Some(new_session);
+    let previous = state.session.lock().unwrap().replace(new_session).map(|s| s.root.clone());
+    // Diff windows belong to the repository: another one closes them, a reload keeps them.
+    if previous.as_deref() != Some(root_of(&state).as_str()) {
+        close_diff_window(&app);
+    }
     Ok(Opened { generation, refs, prefs })
 }
 
@@ -193,6 +199,7 @@ fn cancel_loading(state: State<AppState>) {
 #[tauri::command]
 fn close_repo(app: AppHandle, state: State<AppState>) {
     let closed = state.session.lock().unwrap().take();
+    close_diff_window(&app);
     state.generation.fetch_add(1, Ordering::SeqCst); // stops the background threads
     if let Some(s) = closed {
         let branch = Repository::open(&s.root).ok().and_then(|r| r.head().ok().and_then(|h| h.shorthand().map(str::to_string)));
@@ -382,6 +389,74 @@ fn os_description() -> String {
     }
 }
 
+fn root_of(state: &State<'_, AppState>) -> String {
+    state.session.lock().unwrap().as_ref().map(|s| s.root.clone()).unwrap_or_default()
+}
+
+/// A file of a commit shown in the diff window.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DiffTarget {
+    commit: String,
+    path: String,
+    /// Lane colour of the commit in the graph, for the dot in the window's header.
+    color: u32,
+}
+
+/// Opens the diff window of a commit on one of its files: one non-modal window per commit;
+/// when it is already open it switches to the file and comes to the front.
+/// Async: creating a window from a synchronous command deadlocks on Windows.
+#[tauri::command]
+async fn open_diff(app: AppHandle, state: State<'_, AppState>, commit: String, path: String, color: u32) -> Result<(), String> {
+    let label = format!("diff-{}", &commit[..commit.len().min(16)]);
+    let target = DiffTarget { commit, path, color };
+    state.diff.lock().unwrap().insert(label.clone(), target.clone());
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.emit("diff-show", target);
+        let _ = w.unminimize();
+        let _ = w.show();
+        return w.set_focus().map_err(|e| e.to_string());
+    }
+    let b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("diff.html".into()))
+        .title("Fork")
+        .inner_size(900.0, 700.0)
+        .min_inner_size(520.0, 360.0)
+        .visible(false);
+    #[cfg(not(target_os = "macos"))]
+    let b = b.decorations(false).shadow(true);
+    #[cfg(target_os = "macos")]
+    let b = b
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(18.0, 26.0));
+    let w = b.build().map_err(|e| e.to_string())?;
+    if let Some(main) = app.get_webview_window("main") {
+        if let (Ok(pos), Ok(size)) = (main.outer_position(), main.outer_size()) {
+            let scale = main.scale_factor().unwrap_or(1.0);
+            let x = pos.x as f64 + (size.width as f64 - 900.0 * scale) / 2.0;
+            let y = pos.y as f64 + (size.height as f64 - 700.0 * scale) / 3.0;
+            let _ = w.set_position(tauri::PhysicalPosition::new(x.max(0.0) as i32, y.max(0.0) as i32));
+        }
+    }
+    Ok(())
+}
+
+/// What a diff window should show (read once when it loads; later files arrive as events).
+#[tauri::command]
+fn diff_target(window: tauri::WebviewWindow, state: State<AppState>) -> Option<DiffTarget> {
+    state.diff.lock().unwrap().get(window.label()).cloned()
+}
+
+/// Closes every diff window: they belong to the repository that was open.
+fn close_diff_window(app: &AppHandle) {
+    app.state::<AppState>().diff.lock().unwrap().clear();
+    for (label, w) in app.webview_windows() {
+        if label.starts_with("diff-") {
+            let _ = w.close();
+        }
+    }
+}
+
 /// Settings: a separate modeless 820×600 window, single instance.
 /// Async: creating a window from a synchronous command deadlocks on Windows.
 #[tauri::command]
@@ -468,7 +543,13 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .manage(AppState { config: Mutex::new(cfg), session: Mutex::new(None), generation: Arc::new(AtomicU64::new(0)), search: Arc::new(AtomicU64::new(0)) })
+        .manage(AppState {
+            config: Mutex::new(cfg),
+            session: Mutex::new(None),
+            generation: Arc::new(AtomicU64::new(0)),
+            search: Arc::new(AtomicU64::new(0)),
+            diff: Mutex::new(Default::default()),
+        })
         .manage(launch::StartPath(Mutex::new(start_path)))
         .manage(launch::UiReady::default())
         .invoke_handler(tauri::generate_handler![
@@ -491,6 +572,8 @@ pub fn run() {
             working_status,
             version_info,
             open_settings,
+            open_diff,
+            diff_target,
             launch::take_start_path,
         ])
         .setup(|app| {

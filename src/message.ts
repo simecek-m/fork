@@ -1,7 +1,7 @@
 /**
  * Splits a commit message body into blocks for the detail panel: paragraphs (git's hard wraps
  * joined), bullet or numbered lists, and a final block of trailers such as "Refs: …".
- * Pure, so scripts/check-message.ts can test it without a browser.
+ * Pure, so scripts/check.ts can test it without a browser.
  */
 
 /** A run of text; `code` is a `backtick` span. */
