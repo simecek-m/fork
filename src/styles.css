@@ -193,9 +193,17 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .ctx-menu .menu-item > span { white-space: nowrap; }
 .ctx-menu .menu-item { cursor: pointer; }
 .side:has(.menu) { z-index: 6; }
-.splitter { position: relative; z-index: 4; flex: 0 0 1px; background: var(--line); cursor: col-resize; }
-.splitter::before { content: ''; position: absolute; top: 0; bottom: 0; left: -4px; right: -4px; }
-.splitter:hover, .splitter.active { background: var(--accent); }
+/* panel divider: the hairline itself, a 7 px hit strip and a 2 px accent line on hover / drag / focus */
+.splitter { position: relative; z-index: 4; flex: 0 0 1px; background: var(--line); cursor: col-resize; outline: none; }
+.splitter::before { content: ''; position: absolute; top: 0; bottom: 0; left: -3px; right: -3px; }
+.splitter::after { content: ''; position: absolute; top: 0; bottom: 0; left: -1px; width: 2px; background: var(--accent); opacity: 0; transition: opacity .12s; }
+.splitter:hover::after, .splitter.active::after, .splitter:focus-visible::after { opacity: 1; }
+.split-chip {
+  position: absolute; top: 64px; left: 8px; padding: 2px 7px; border-radius: 5px; background: color-mix(in srgb, var(--text) 10%, var(--panel)); color: var(--text);
+  font-size: 11px; font-weight: 700; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.split-chip.left { left: auto; right: 8px; }
+.main:has(.splitter.active) { cursor: col-resize; user-select: none; }
 
 /* 2. history */
 .hist { flex: 1 1 480px; min-width: 360px; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--hist); }
@@ -263,9 +271,9 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 /* 3. detail panel */
 .dpanel {
   position: relative; z-index: 3; flex: 0 0 372px; width: 372px; min-height: 0; display: flex; flex-direction: column;
-  background: var(--panel); border-left: 1px solid var(--line); font-size: calc(13px * var(--ts));
+  background: var(--panel); font-size: calc(13px * var(--ts));
 }
-.dpanel.overlay-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 12; box-shadow: var(--dialog-shadow); }
+.dpanel.overlay-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 12; border-left: 1px solid var(--line); box-shadow: var(--dialog-shadow); }
 .dp-backdrop { position: absolute; top: 0; right: 0; bottom: 0; z-index: 11; background: var(--overlay); }
 .dp-head { flex: 0 0 52px; display: flex; align-items: center; gap: 2px; padding: 0 10px 0 18px; }
 .dp-head .dp-kicker {

@@ -32,6 +32,11 @@ pub struct Config {
     pub recent_commands: Vec<String>,
     /// Saved values per repository (key = root path).
     pub repos: HashMap<String, RepoPrefs>,
+    /// Main window panel widths in px (the same for every repository); None = default.
+    pub sidebar_width: Option<f64>,
+    pub detail_width: Option<f64>,
+    /// The detail panel is hidden and the history takes its place.
+    pub detail_collapsed: bool,
 }
 
 impl Default for Config {
@@ -47,6 +52,9 @@ impl Default for Config {
             recent: Vec::new(),
             recent_commands: Vec::new(),
             repos: HashMap::new(),
+            sidebar_width: None,
+            detail_width: None,
+            detail_collapsed: false,
         }
     }
 }
@@ -65,6 +73,8 @@ pub struct RecentRepo {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RepoPrefs {
+    /// Sidebar width saved by older versions; only read as the starting value of
+    /// `Config::sidebar_width`.
     pub side_width: Option<f64>,
     /// Widths of the Author, ID and Date columns of the history graph.
     pub author_width: Option<f64>,

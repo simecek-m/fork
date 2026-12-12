@@ -190,6 +190,8 @@ const cs = {
   'branchMenu.copy': 'Kopírovat název větve',
   'toast.branchCopied': 'Název větve zkopírován',
   'panel.label': 'Detail',
+  'panel.resizeSide': 'Šířka postranního panelu',
+  'panel.resizeDetail': 'Šířka panelu detailu',
   'panel.commit': 'Commit',
   'panel.branch': 'Větev',
   'panel.workingCopy': 'Pracovní kopie',

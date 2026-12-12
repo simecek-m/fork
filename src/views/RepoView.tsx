@@ -16,15 +16,12 @@ import { BranchName, DetailPanel, type Sel } from './DetailPanel';
 import { GraphCell, RefChip, graphWidth, laneX } from './graph';
 import { useRowHeight, useVirtual } from './virtual';
 import { WindowControls } from './WindowControls';
+import { DETAIL, PANEL_STEP, SIDE, detailMax, fitPanels, sideMax } from '../layout';
 
-const SIDE_DEFAULT = 256;
 /** Default widths of the Author, ID and When columns. */
 const COLS_DEFAULT = { author: 132, id: 76, when: 92 };
 const COL_MIN = 56;
 const COL_MAX = 360;
-const PANEL_W = 372;
-/** Below this window width the detail panel hides and opens over the graph. */
-const NARROW = 1150;
 
 /** What a reload keeps: the commit at the top of the graph, the selection and the focus. */
 export interface ViewState {
@@ -53,21 +50,62 @@ interface Props {
 
 type Col = 'author' | 'id' | 'when';
 
-function useNarrow() {
-  const [narrow, setNarrow] = useState(window.innerWidth < NARROW);
+function useWindowWidth() {
+  const [w, setW] = useState(window.innerWidth);
   useEffect(() => {
-    const f = () => setNarrow(window.innerWidth < NARROW);
+    const f = () => setW(window.innerWidth);
     window.addEventListener('resize', f);
     return () => window.removeEventListener('resize', f);
   }, []);
-  return narrow;
+  return w;
+}
+
+/**
+ * The hairline between two panels, draggable: a 7 px hit strip, a 2 px accent line on hover and
+ * while dragging, with the width in a chip next to it. ← / → move it by 16 px, double-click resets.
+ * `sign` is +1 when the panel is left of the line (dragging right widens it), -1 when right of it.
+ */
+function PanelDivider(p: { label: string; value: number; min: number; max: number; def: number; sign: 1 | -1; onChange: (w: number) => void }) {
+  const [drag, setDrag] = useState(false);
+  const set = (w: number) => p.onChange(Math.round(Math.max(p.min, Math.min(p.max, w))));
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    const startX = e.clientX;
+    const start = p.value;
+    el.setPointerCapture(e.pointerId);
+    setDrag(true);
+    const move = (ev: PointerEvent) => set(start + p.sign * (ev.clientX - startX));
+    const up = () => {
+      setDrag(false);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  return (
+    <div class={'splitter' + (drag ? ' active' : '')} role="separator" aria-orientation="vertical" aria-label={p.label}
+      aria-valuenow={p.value} aria-valuemin={p.min} aria-valuemax={p.max} tabIndex={0}
+      onPointerDown={down} onDblClick={() => set(p.def)}
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        set(p.value + p.sign * (e.key === 'ArrowRight' ? PANEL_STEP : -PANEL_STEP));
+      }}>
+      {drag && <span class={'split-chip' + (p.sign < 0 ? ' left' : '')}>{p.value} px</span>}
+    </div>
+  );
 }
 
 export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy, onOpenPath, onPick, onClose, onReload }: Props) {
   const { refs, generation } = opened;
   const cfg = useConfig();
   const rowH = useRowHeight();
-  const narrow = useNarrow();
+  const winW = useWindowWidth();
 
   // ------------------------------------------------------------ history
   const rowsRef = useRef<GraphRow[]>([]);
@@ -146,8 +184,21 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   // The working copy is the first node of the graph (when there is a HEAD commit).
   const off = headTarget ? 1 : 0;
 
+  // ------------------------------------------------------------ panel widths (saved for every repository)
+  const [sideW, setSideW] = useState(cfg?.sidebarWidth ?? opened.prefs.sideWidth ?? SIDE.def);
+  const [detailW, setDetailW] = useState(cfg?.detailWidth ?? DETAIL.def);
+  const fit = fitPanels(winW, sideW, detailW, false);
+  // Too narrow to dock the detail panel: it opens over the graph.
+  const narrow = fit.overlay;
+  const savePanels = useRef<number>();
+  const firstPanels = useRef(true);
+  useEffect(() => {
+    if (firstPanels.current) { firstPanels.current = false; return; }
+    clearTimeout(savePanels.current);
+    savePanels.current = window.setTimeout(() => api.setConfig({ sidebarWidth: sideW, detailWidth: detailW }).catch(() => {}), 400);
+  }, [sideW, detailW]);
+
   // ------------------------------------------------------------ column widths (saved per repository)
-  const [sideW, setSideW] = useState(opened.prefs.sideWidth ?? SIDE_DEFAULT);
   const [cols, setCols] = useState<Record<Col, number>>({
     author: opened.prefs.authorWidth ?? COLS_DEFAULT.author,
     id: opened.prefs.idWidth ?? COLS_DEFAULT.id,
@@ -157,10 +208,10 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
   useEffect(() => {
     clearTimeout(savePrefs.current);
     savePrefs.current = window.setTimeout(
-      () => api.setRepoPrefs(refs.root, { sideWidth: sideW, authorWidth: cols.author, idWidth: cols.id, dateWidth: cols.when }),
+      () => api.setRepoPrefs(refs.root, { authorWidth: cols.author, idWidth: cols.id, dateWidth: cols.when }),
       400,
     );
-  }, [sideW, cols]);
+  }, [cols]);
 
   // ------------------------------------------------------------ selection and branch focus (nothing is persisted)
   const [sel, setSel] = useState<Sel>(restore?.sel ?? null);
@@ -427,7 +478,7 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
 
   const n = rows.length + off;
   const panel = (overlay: boolean) => (
-    <DetailPanel sel={sel} refs={refs} overlay={overlay} underControls={isWin} branchInfo={focusInfo} relations={relations}
+    <DetailPanel sel={sel} refs={refs} overlay={overlay} width={fit.detail} underControls={isWin} branchInfo={focusInfo} relations={relations}
       labelsOf={(id) => rows.find((r) => r.id === id)?.refs ?? []}
       dirty={dirty} total={total} colorOfCommit={colorOfCommit}
       canStep={{ prev: selPos > 0, next: selPos >= 0 && (selPos < n - 1 || !done) }}
@@ -443,7 +494,7 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
       {isWin && <WindowControls />}
       <div class="cols">
         {/* ---------------------------------------------- 1. repository, working copy, branches and tags */}
-        <nav aria-label={t('side.label')} class="side" style={{ width: `${sideW}px` }}>
+        <nav aria-label={t('side.label')} class="side" style={{ width: `${fit.side}px` }}>
           <div class="side-head" data-tauri-drag-region>
             {isMac && <div class="side-top-mac" data-tauri-drag-region />}
             <div class="repo-card">
@@ -522,8 +573,7 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
             </button>
           </div>
         </nav>
-        <div class="splitter" role="separator" aria-orientation="vertical"
-          onPointerDown={dragWidth(() => sideW, setSideW, 1, 200, 420)} />
+        <PanelDivider label={t('panel.resizeSide')} value={fit.side} min={SIDE.min} max={sideMax(winW, fit)} def={SIDE.def} sign={1} onChange={setSideW} />
 
         {/* ---------------------------------------------- 2. history graph */}
         <section aria-label={t('history.title')} class="hist"
@@ -600,17 +650,22 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
         </section>
 
         {/* ---------------------------------------------- 3. detail panel (floats over the graph in a narrow window) */}
-        {!narrow && panel(false)}
+        {!narrow && fit.detail > 0 && (
+          <>
+            <PanelDivider label={t('panel.resizeDetail')} value={fit.detail} min={DETAIL.min} max={detailMax(winW, fit)} def={DETAIL.def} sign={-1} onChange={setDetailW} />
+            {panel(false)}
+          </>
+        )}
         {overlayOpen && (
           <>
-            <div class="dp-backdrop" style={{ left: `${sideW}px` }} onMouseDown={() => setSel(null)} />
+            <div class="dp-backdrop" style={{ left: `${fit.side}px` }} onMouseDown={() => setSel(null)} />
             {panel(true)}
           </>
         )}
 
         {/* ---------------------------------------------- loading a large repository: covers only the graph */}
         {loadingOverlay && (
-          <div class="scrim" role="status" style={{ left: `${sideW}px`, right: narrow ? '0px' : `${PANEL_W}px` }}>
+          <div class="scrim" role="status" style={{ left: `${fit.side + 1}px`, right: narrow || !fit.detail ? '0px' : `${fit.detail + 1}px` }}>
             <div class="loading-card">
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" class="spin">

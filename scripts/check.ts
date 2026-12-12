@@ -1,4 +1,4 @@
-// Self-checks of the pure UI helpers (commit message parser, side-by-side diff rows): `npm test`.
+// Self-checks of the pure UI helpers (commit message parser, side-by-side diff rows, panel widths): `npm test`.
 import { parseMessage, spans } from '../src/message.ts';
 
 let failed = 0;
@@ -41,4 +41,14 @@ eq('split: context on both sides, deletions paired with additions', pairs(splitR
 ]);
 eq('split: additions only', pairs(splitRows([L('+', 1), L('+', 2)])), [['', '+1'], ['', '+2']]);
 eq('split: a new run after additions starts new rows', pairs(splitRows([L('-', 1), L('+', 1), L('-', 2)])), [['-1', '+1'], ['-2', '']]);
+
+// panel widths of the main window
+import { fitPanels, sideMax, detailMax } from '../src/layout.ts';
+eq('layout: wide window keeps the saved widths', fitPanels(1440, 252, 372, false), { side: 252, detail: 372, overlay: false });
+eq('layout: the detail panel shrinks before the history', fitPanels(1100, 252, 500, false), { side: 252, detail: 426, overlay: false });
+eq('layout: floats once the panel would go under its minimum', fitPanels(960, 252, 372, false), { side: 252, detail: 372, overlay: true });
+eq('layout: collapsed gives the history everything', fitPanels(960, 252, 372, true), { side: 252, detail: 0, overlay: false });
+eq('layout: saved widths out of range are clamped', fitPanels(2000, 50, 9999, false), { side: 200, detail: 560, overlay: false });
+eq('layout: drag limits keep the history at 420', [sideMax(1100, fitPanels(1100, 252, 372, false)), detailMax(1100, fitPanels(1100, 252, 372, false))], [378, 426]);
+eq('layout: sidebar limit without a docked panel', sideMax(960, fitPanels(960, 252, 372, true)), 400);
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

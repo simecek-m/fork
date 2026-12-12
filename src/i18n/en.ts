@@ -186,6 +186,8 @@ const en: Dict = {
   'branchMenu.copy': 'Copy branch name',
   'toast.branchCopied': 'Branch name copied',
   'panel.label': 'Detail',
+  'panel.resizeSide': 'Sidebar width',
+  'panel.resizeDetail': 'Detail panel width',
   'panel.commit': 'Commit',
   'panel.branch': 'Branch',
   'panel.workingCopy': 'Working copy',

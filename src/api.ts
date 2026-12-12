@@ -53,6 +53,10 @@ export interface Config {
   /** Command palette: most recently used command IDs (newest first). */
   recentCommands: string[];
   repos: Record<string, RepoPrefs>;
+  /** Main window panel widths (the same for every repository); null = default. */
+  sidebarWidth: number | null;
+  detailWidth: number | null;
+  detailCollapsed: boolean;
 }
 export type OpenErrorKind = 'missing' | 'notARepository' | 'permissionDenied' | 'bare' | 'corrupt' | 'other';
 export interface OpenError { kind: OpenErrorKind; path: string | [string, string] }

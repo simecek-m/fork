@@ -20,6 +20,7 @@ interface Props {
   refs: RepoRefs;
   /** The detail floats over the graph (narrow window). */
   overlay: boolean;
+  width: number;
   /** The window buttons sit over the right end of the header (Windows, no title bar). */
   underControls: boolean;
   branchInfo: BranchInfo | null;
@@ -41,7 +42,7 @@ export function DetailPanel(p: Props) {
   const title = !sel ? t('panel.repo') : sel.kind === 'commit' ? t('panel.commit') : sel.kind === 'branch' ? t('panel.branch') : t('panel.workingCopy');
   const stepping = sel?.kind === 'commit' || sel?.kind === 'wc';
   return (
-    <aside class={'dpanel' + (p.overlay ? ' overlay-panel' : '')} aria-label={t('panel.label')}>
+    <aside class={'dpanel' + (p.overlay ? ' overlay-panel' : '')} aria-label={t('panel.label')} style={{ width: `${p.width}px`, flexBasis: `${p.width}px` }}>
       <div class={'dp-head' + (p.underControls ? ' under-controls' : '')} data-tauri-drag-region>
         <h2 class="dp-kicker" data-tauri-drag-region>{title}</h2>
         <span class="drag-fill" data-tauri-drag-region />
