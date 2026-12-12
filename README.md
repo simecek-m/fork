@@ -50,12 +50,21 @@ Sample repository from the design: `scripts/sample-repo.sh /path/web-shop`.
 
 ## How the design is implemented
 
-**Main window** (variant C): one window, three flat parts side by side: sidebar | History | detail panel
-(372 px), separated by hairlines, no raised cards or shadows, radii 7–8 px. The window title is just "Fork".
-There is no dialog: everything selected shows in the detail panel; only file diffs open in their own window. Below ~1,150 px of
-width the panel hides and opens over the graph when a commit or the working copy is selected (Esc or a click
-beside it closes it). The sidebar and the Author, ID and When columns can be resized (drag, or the arrow keys
-on a column handle; double-click restores the default) and are saved per repository.
+**Main window** (variant C): one window, three flat parts side by side: sidebar | History | detail panel,
+separated by hairlines, no raised cards or shadows, radii 7–8 px. The window title is just "Fork".
+There is no dialog: everything selected shows in the detail panel; only file diffs open in their own window. 
+**Panel widths**: drag the hairline between the panels (it turns into an accent line, a chip shows the width),
+or focus it and use ← / → (16 px); double-click restores the default. Sidebar 200–400 px (default 252), detail
+panel 300–560 px (default 372), History at least 420 px. Both widths are saved once for all repositories.
+When the window gets narrower, the detail panel shrinks first; once even its minimum doesn't fit, it hides and
+opens over the graph when a commit or the working copy is selected (Esc or a click beside it closes it).
+Dragging the detail panel's divider more than 80 px past its minimum hides the panel (the chip says "hidden";
+→ at the minimum does the same); the History then reaches the right edge (on Windows with the window buttons in
+its header). A 7 px strip on the right edge brings it back: drag it left more than 120 px (at least 300 px
+wide), double-click it or press ← on it to reopen at the last width. Ctrl+I / ⌥⌘I and the palette ("Detail
+panel: toggle / show / hide") do the same. Selecting a commit keeps it hidden, Enter or a double-click on a
+row shows it again; the state is saved.
+The Author, ID and When columns can be resized the same way (arrow keys by 8 px) and are saved per repository.
 
 **Sidebar**: one flat list with the same hover tint on every row and no filled cards.
 
@@ -128,7 +137,7 @@ Commits are found by ID prefix or message text from 2 characters (at most 5, sea
 repositories). An empty search shows the 3 most recently used commands, then all available ones. Running a
 branch focuses it (no checkout), a tag or commit selects it in the detail panel. Commands: go to branch / tag /
 HEAD, clear the branch focus, move the graph to the branch tip, copy its name, find commit, copy ID
-(Ctrl+Shift+C / ⇧⌘C), open / switch / close / reload repository, theme, row density, settings, about. None of them changes the repository. Titles, shortcuts and macOS menu labels come from one table,
+(Ctrl+Shift+C / ⇧⌘C), open / switch / close / reload repository, theme, detail panel toggle / show / hide, row density, settings, about. None of them changes the repository. Titles, shortcuts and macOS menu labels come from one table,
 [`src/commands.json`](src/commands.json).
 
 **Welcome screen**: Choose folder… (native dialog), folder drag and drop, recent repositories (max. 10).
@@ -147,8 +156,8 @@ General (language, date format, page size, on startup, clearing recent repositor
 About (version, copying version info including OS and git, third-party licenses).
 Stored in `%APPDATA%\cz.fork.app\config.json` or `~/Library/Application Support/cz.fork.app/config.json`.
 
-**Shortcuts**: Windows: Ctrl+O, F5 (also Ctrl+R), Ctrl+W, Ctrl+,, Ctrl+K (Ctrl+Shift+P), Ctrl+Shift+C, Esc. macOS: ⌘O, ⌘R,
-⌘W, ⌘,, ⌘K (⇧⌘P), ⇧⌘C from the system menu (Fork, File with Recent, Edit, View, Window, Help).
+**Shortcuts**: Windows: Ctrl+O, F5 (also Ctrl+R), Ctrl+W, Ctrl+,, Ctrl+K (Ctrl+Shift+P), Ctrl+Shift+C, Ctrl+I, Esc. macOS: ⌘O, ⌘R,
+⌘W, ⌘,, ⌘K (⇧⌘P), ⇧⌘C from the system menu, ⌥⌘I in the window (Fork, File with Recent, Edit, View, Window, Help).
 
 **Accessibility**: the whole window can be operated with the keyboard (lists with arrow keys, the detail
 follows the selection, Esc clears the focus), graph rows have a screen reader label ("Commit … on branch …").
