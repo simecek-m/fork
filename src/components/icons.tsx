@@ -40,3 +40,8 @@ export const IconArrowDown = (p: P) => <Svg width={2.2} {...p} d="M12 5v14M6 13l
 export const IconWorking = (p: P) => <Svg width={2.2} dashed {...p} d="M12 5.5a6.5 6.5 0 1 1 0 13a6.5 6.5 0 0 1 0-13z" />;
 export const IconTarget = (p: P) => <Svg width={2} {...p} d="M12 3v3M12 18v3M3 12h3M18 12h3" extra={<circle cx="12" cy="12" r="5" />} />;
 export const IconCommit = (p: P) => <Svg width={2} {...p} d="M3 12h5.5M15.5 12H21" extra={<circle cx="12" cy="12" r="3.5" />} />;
+/** Diff window switches: one column, two columns, changed hunks only, the whole file. */
+export const IconUnified = (p: P) => <Svg {...p} d="M4 4h16v16H4zM8 8.5h8M8 12h8M8 15.5h8" />;
+export const IconSplit = (p: P) => <Svg {...p} d="M4 4h16v16H4zM12 4v16M7 8.5h2M7 12h2M7 15.5h2M15 8.5h2M15 12h2M15 15.5h2" />;
+export const IconChangesOnly = (p: P) => <Svg width={2} {...p} d="M5 5h14M5 8.5h14M7.5 12h.01M12 12h.01M16.5 12h.01M5 15.5h14M5 19h14" />;
+export const IconWholeFile = (p: P) => <Svg {...p} d="M6 3h8.5L19 7.5V21H6zM14 3v5h5M9 11h7M9 14h7M9 17h7" />;

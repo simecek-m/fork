@@ -12,7 +12,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, type CommitDetail, type DiffTarget } from './api';
 import { initAppearance, useConfig } from './appearance';
 import { DiffView, KindLetter, PathName, type DiffMode } from './components/DiffView';
-import { IconArrowDown, IconArrowUp, IconCopy } from './components/icons';
+import { IconArrowDown, IconArrowUp, IconChangesOnly, IconCopy, IconSplit, IconUnified, IconWholeFile } from './components/icons';
 import { when } from './format';
 import { num, t } from './i18n';
 import { isMac, isWin } from './platform';
@@ -98,19 +98,27 @@ function DiffApp() {
           <span class="muted dw-path">{err ?? t('diff.loading')}</span>
         )}
         <span class="drag-fill" data-tauri-drag-region />
-        <div class="seg" role="radiogroup" aria-label={t('diff.extent')}>
-          {([false, true] as const).map((f) => (
-            <button type="button" key={String(f)} role="radio" aria-checked={full === f} class={full === f ? 'on' : undefined} onClick={() => setFull(f)}>
-              {t(f ? 'diff.wholeFile' : 'diff.changesOnly')}
-            </button>
-          ))}
+        <div class="seg seg-icons" role="radiogroup" aria-label={t('diff.extent')}>
+          {([false, true] as const).map((f) => {
+            const label = t(f ? 'diff.wholeFile' : 'diff.changesOnly');
+            return (
+              <button type="button" key={String(f)} role="radio" aria-checked={full === f} aria-label={label} title={label}
+                class={full === f ? 'on' : undefined} onClick={() => setFull(f)}>
+                {f ? <IconWholeFile size={16} /> : <IconChangesOnly size={16} />}
+              </button>
+            );
+          })}
         </div>
-        <div class="seg" role="radiogroup" aria-label={t('diff.mode')}>
-          {(['unified', 'split'] as const).map((m) => (
-            <button type="button" key={m} role="radio" aria-checked={mode === m} class={mode === m ? 'on' : undefined} onClick={() => setMode(m)}>
-              {t(m === 'unified' ? 'diff.unified' : 'diff.split')}
-            </button>
-          ))}
+        <div class="seg seg-icons" role="radiogroup" aria-label={t('diff.mode')}>
+          {(['unified', 'split'] as const).map((m) => {
+            const label = t(m === 'unified' ? 'diff.unified' : 'diff.split');
+            return (
+              <button type="button" key={m} role="radio" aria-checked={mode === m} aria-label={label} title={label}
+                class={mode === m ? 'on' : undefined} onClick={() => setMode(m)}>
+                {m === 'unified' ? <IconUnified size={16} /> : <IconSplit size={16} />}
+              </button>
+            );
+          })}
         </div>
         <div class="dw-nav">
           <button type="button" class="dp-nav" aria-label={t('diff.prevFile', { key: `${alt}↑` })} title={t('diff.prevFile', { key: `${alt}↑` })}

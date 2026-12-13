@@ -138,8 +138,8 @@ with initials and e-mail, date, full ID with copy, clickable parents and the bra
 files with +/−.
 
 **Diff window**: clicking a file (or Enter on it) opens its diff in a separate non-modal window, one per commit;
-another file of the same commit reuses it. The header shows the kind, the path (copyable), +/−, Changes / Whole
-file and Unified / Side by side (both remembered), and previous / next file with "1 / 4" (Alt+↑/↓, ⌥↑/⌥↓ on macOS);
+another file of the same commit reuses it. The header shows the kind, the path (copyable), +/−, two icon switches
+with tooltips, Changes / Whole file and Unified / Side by side (both remembered), and previous / next file with "1 / 4" (Alt+↑/↓, ⌥↑/⌥↓ on macOS);
 a second row the commit (ID, subject, author, time). Esc closes it; opening another repository closes all diff
 windows. Changes shows the changed hunks with three lines around them; Whole file shows every line of the file with
 the changes marked in place. Side by side pairs a run of deleted lines with the added lines after it. Code is
