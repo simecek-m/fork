@@ -21,6 +21,7 @@ open next to your editor and simply follows what other tools do in the repositor
   cached between runs, so large histories open fast.
 - **Branch focus** – click a branch to dim everything else; see its own commits, fork point and
   ↑ ahead / ↓ behind its base.
+- **Foldable sidebar** – collapse the Branches or Tags list; remembered per repository.
 - **Commit detail** – formatted message, author, parents, containing branches and changed files.
 - **Diff window** – changes only or the whole file, unified or side by side, syntax-highlighted.
 - **Working copy** – uncommitted changes as the first node of the graph, read-only.

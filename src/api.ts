@@ -40,6 +40,9 @@ export interface RepoPrefs {
   authorWidth?: number | null;
   idWidth?: number | null;
   dateWidth?: number | null;
+  /** Sidebar sections the user folded away. */
+  branchesCollapsed?: boolean;
+  tagsCollapsed?: boolean;
 }
 export interface Config {
   theme: 'dark' | 'light' | 'system';

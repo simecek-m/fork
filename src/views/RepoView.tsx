@@ -6,7 +6,7 @@ import {
   api, type Branch, type BranchInfo, type BranchRelation, type GraphRow, type HistoryPage, type InfoEvent, type Opened, type RecentEntry,
 } from '../api';
 import { useConfig } from '../appearance';
-import { IconCheck, IconClose, IconCmdKey, IconCopy, IconFolder, IconFolderPlus, IconReload, IconSliders, IconTag, IconTarget } from '../components/icons';
+import { IconCheck, IconChevron, IconClose, IconCmdKey, IconCopy, IconFolder, IconFolderPlus, IconReload, IconSliders, IconTag, IconTarget } from '../components/icons';
 import { dateLong, loadedAgo, when } from '../format';
 import { count, num, t } from '../i18n';
 import { isMac, isWin, shortcuts } from '../platform';
@@ -160,6 +160,17 @@ function EdgeReopen(p: { last: number; max: number; onOpen: (w: number) => void 
   );
 }
 
+/** A foldable sidebar section header: chevron, name and the number of items. */
+function SectionHead({ label, count, folded, onToggle }: { label: string; count: number; folded: boolean; onToggle: () => void }) {
+  return (
+    <button type="button" class="side-label side-toggle row-hover" aria-expanded={!folded} onClick={onToggle}>
+      <IconChevron size={12} class="side-chev" />
+      <span style={{ flex: 1 }}>{label}</span>
+      <span class="side-count">{num(count)}</span>
+    </button>
+  );
+}
+
 export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy, onOpenPath, onPick, onClose, onReload }: Props) {
   const { refs, generation } = opened;
   const cfg = useConfig();
@@ -265,14 +276,19 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
     id: opened.prefs.idWidth ?? COLS_DEFAULT.id,
     when: opened.prefs.dateWidth ?? COLS_DEFAULT.when,
   });
+  // Folded sidebar sections, saved per repository together with the column widths.
+  const [fold, setFold] = useState({ branches: !!opened.prefs.branchesCollapsed, tags: !!opened.prefs.tagsCollapsed });
   const savePrefs = useRef<number>();
   useEffect(() => {
     clearTimeout(savePrefs.current);
     savePrefs.current = window.setTimeout(
-      () => api.setRepoPrefs(refs.root, { authorWidth: cols.author, idWidth: cols.id, dateWidth: cols.when }),
+      () => api.setRepoPrefs(refs.root, {
+        authorWidth: cols.author, idWidth: cols.id, dateWidth: cols.when,
+        branchesCollapsed: fold.branches, tagsCollapsed: fold.tags,
+      }),
       400,
     );
-  }, [cols]);
+  }, [cols, fold]);
 
   // ------------------------------------------------------------ selection and branch focus (nothing is persisted)
   const [sel, setSel] = useState<Sel>(restore?.sel ?? null);
@@ -597,9 +613,10 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
           </div>
           <div class="side-scroll">
             <div class="side-sec">
-            <div class="side-label">{t('side.branches')}</div>
-            {refs.branches.length === 0 && <div class="muted side-empty">{t('side.noBranches')}</div>}
-            {refs.branches.map((b) => {
+            <SectionHead label={t('side.branches')} count={refs.branches.length} folded={fold.branches}
+              onToggle={() => setFold((f) => ({ ...f, branches: !f.branches }))} />
+            {!fold.branches && refs.branches.length === 0 && <div class="muted side-empty">{t('side.noBranches')}</div>}
+            {!fold.branches && refs.branches.map((b) => {
               const on = focus === b.name;
               return (
                 <button type="button" key={b.name} data-branch={b.name}
@@ -616,9 +633,10 @@ export function RepoView({ opened, restore, snapshot, control, onPalette, onCopy
             })}
             </div>
             <div class="side-sec">
-            <div class="side-label">{t('side.tags')}</div>
-            {refs.tags.length === 0 && <div class="muted side-empty">{t('side.noTags')}</div>}
-            {refs.tags.map((g) => (
+            <SectionHead label={t('side.tags')} count={refs.tags.length} folded={fold.tags}
+              onToggle={() => setFold((f) => ({ ...f, tags: !f.tags }))} />
+            {!fold.tags && refs.tags.length === 0 && <div class="muted side-empty">{t('side.noTags')}</div>}
+            {!fold.tags && refs.tags.map((g) => (
               <button type="button" key={g.name} class={'sb-row tag-row row-hover' + (sel?.kind === 'commit' && sel.id === g.target ? ' picked' : '')}
                 onClick={() => revealInGraph(g.target, true)} title={g.name}>
                 <IconTag size={14} color="var(--muted)" />

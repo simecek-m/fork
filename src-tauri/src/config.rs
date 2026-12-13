@@ -80,6 +80,9 @@ pub struct RepoPrefs {
     pub author_width: Option<f64>,
     pub id_width: Option<f64>,
     pub date_width: Option<f64>,
+    /// Sidebar sections the user folded away.
+    pub branches_collapsed: bool,
+    pub tags_collapsed: bool,
 }
 
 pub fn config_path() -> PathBuf {
