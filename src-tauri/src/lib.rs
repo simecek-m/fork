@@ -244,13 +244,13 @@ async fn search_commits(state: State<'_, AppState>, query: String, limit: usize)
     .map_err(|e| e.to_string())?
 }
 
-/// Unified diff of one file in a commit (expanded inline in the detail).
+/// Unified diff of one file in a commit (the diff window); `full` keeps the unchanged lines too.
 #[tauri::command]
-async fn file_diff(state: State<'_, AppState>, id: String, path: String, old_path: Option<String>) -> Result<fork_core::diff::FileDiff, String> {
+async fn file_diff(state: State<'_, AppState>, id: String, path: String, old_path: Option<String>, full: bool) -> Result<fork_core::diff::FileDiff, String> {
     let (root, _) = current_root(&state)?;
     tauri::async_runtime::spawn_blocking(move || {
         let r = Repository::open(&root).map_err(|e| e.message().to_string())?;
-        fork_core::diff::file_diff(&r, &id, &path, old_path.as_deref()).map_err(|e| e.message().to_string())
+        fork_core::diff::file_diff(&r, &id, &path, old_path.as_deref(), full).map_err(|e| e.message().to_string())
     })
     .await
     .map_err(|e| e.to_string())?

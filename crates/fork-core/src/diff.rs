@@ -6,6 +6,8 @@ use serde::Serialize;
 
 /// Diffs longer than this are cut off (the UI says so).
 pub const MAX_LINES: usize = 5000;
+/// The same limit for the whole-file view, which also carries every unchanged line.
+pub const MAX_FULL_LINES: usize = 20_000;
 /// Files bigger than this (either side) are not diffed: "diff too large".
 pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// Very long lines (minified files) are shortened to this many characters.
@@ -43,16 +45,19 @@ pub struct FileDiff {
     pub hunks: Vec<Hunk>,
 }
 
-/// Diff of `path` (and `old_path` for a rename) in commit `id`.
-pub fn file_diff(repo: &Repository, id: &str, path: &str, old_path: Option<&str>) -> Result<FileDiff, git2::Error> {
+/// Diff of `path` (and `old_path` for a rename) in commit `id`. With `full` the diff keeps
+/// every unchanged line too, so it comes as one hunk spanning the whole file.
+pub fn file_diff(repo: &Repository, id: &str, path: &str, old_path: Option<&str>, full: bool) -> Result<FileDiff, git2::Error> {
     let c = repo.find_commit(Oid::from_str(id)?)?;
     let tree = c.tree()?;
     let parent_tree = match c.parent(0) {
         Ok(p) => Some(p.tree()?),
         Err(_) => None,
     };
+    let context = if full { whole_file_context(repo, &tree, parent_tree.as_ref(), path, old_path) } else { 3 };
+    let max_lines = if full { MAX_FULL_LINES } else { MAX_LINES };
     let mut opts = DiffOptions::new();
-    opts.ignore_submodules(true).context_lines(3).disable_pathspec_match(true).pathspec(path);
+    opts.ignore_submodules(true).context_lines(context).disable_pathspec_match(true).pathspec(path);
     if let Some(old) = old_path {
         opts.pathspec(old);
     }
@@ -85,14 +90,14 @@ pub fn file_diff(repo: &Repository, id: &str, path: &str, old_path: Option<&str>
     for h in 0..patch.num_hunks() {
         let (hunk, n) = patch.hunk(h)?;
         out.total_lines += n;
-        if emitted >= MAX_LINES {
+        if emitted >= max_lines {
             out.truncated = true;
             continue;
         }
         let header = String::from_utf8_lossy(hunk.header()).trim_end().to_string();
-        let mut lines = Vec::with_capacity(n.min(MAX_LINES - emitted));
+        let mut lines = Vec::with_capacity(n.min(max_lines - emitted));
         for l in 0..n {
-            if emitted >= MAX_LINES {
+            if emitted >= max_lines {
                 out.truncated = true;
                 break;
             }
@@ -117,6 +122,20 @@ pub fn file_diff(repo: &Repository, id: &str, path: &str, old_path: Option<&str>
         out.hunks.push(Hunk { header, lines });
     }
     Ok(out)
+}
+
+/// Context lines that reach from any change to both ends of the file: one more than the
+/// longer side has lines. Sides over [`MAX_BYTES`] are not diffed, so the count stays small.
+fn whole_file_context(repo: &Repository, tree: &git2::Tree, parent: Option<&git2::Tree>, path: &str, old_path: Option<&str>) -> u32 {
+    let lines = |t: Option<&git2::Tree>, p: &str| -> usize {
+        t.and_then(|t| t.get_path(std::path::Path::new(p)).ok())
+            .and_then(|e| repo.find_blob(e.id()).ok())
+            .filter(|b| b.size() as u64 <= MAX_BYTES)
+            .map(|b| b.content().iter().filter(|&&c| c == b'\n').count() + 1)
+            .unwrap_or(0)
+    };
+    let longest = lines(Some(tree), path).max(lines(parent, old_path.unwrap_or(path)));
+    u32::try_from(longest + 1).unwrap_or(u32::MAX)
 }
 
 #[cfg(test)]
@@ -161,7 +180,7 @@ mod tests {
     fn root_commit_is_all_additions() {
         let (_d, r) = repo();
         let id = commit(&r, &[("a.txt", Some(b"one\ntwo\n"))], "init");
-        let d = file_diff(&r, &id, "a.txt", None).unwrap();
+        let d = file_diff(&r, &id, "a.txt", None, false).unwrap();
         assert!(!d.binary && !d.truncated);
         let lines: Vec<_> = d.hunks.iter().flat_map(|h| &h.lines).collect();
         assert_eq!(lines.len(), 2);
@@ -177,7 +196,7 @@ mod tests {
         commit(&r, &[("a.txt", Some(body.as_bytes()))], "init");
         let changed = body.replace("line 10\n", "line ten\n");
         let id = commit(&r, &[("a.txt", Some(changed.as_bytes()))], "change");
-        let d = file_diff(&r, &id, "a.txt", None).unwrap();
+        let d = file_diff(&r, &id, "a.txt", None, false).unwrap();
         assert_eq!(d.hunks.len(), 1);
         assert!(d.hunks[0].header.starts_with("@@ -7,7 +7,7 @@"));
         let del = d.hunks[0].lines.iter().find(|l| l.kind == '-').unwrap();
@@ -191,7 +210,7 @@ mod tests {
         let (_d, r) = repo();
         commit(&r, &[("a.txt", Some(b"x\ny"))], "init");
         let id = commit(&r, &[("a.txt", None)], "delete");
-        let d = file_diff(&r, &id, "a.txt", None).unwrap();
+        let d = file_diff(&r, &id, "a.txt", None, false).unwrap();
         let lines: Vec<_> = d.hunks.iter().flat_map(|h| &h.lines).collect();
         assert!(lines.iter().filter(|l| l.kind != '\\').all(|l| l.kind == '-'), "{lines:?}");
         assert!(lines.iter().any(|l| l.kind == '\\'));
@@ -201,7 +220,7 @@ mod tests {
     fn binary_file_is_flagged() {
         let (_d, r) = repo();
         let id = commit(&r, &[("img.bin", Some(&[0u8, 159, 146, 150, 0, 1, 2][..]))], "bin");
-        let d = file_diff(&r, &id, "img.bin", None).unwrap();
+        let d = file_diff(&r, &id, "img.bin", None, false).unwrap();
         assert!(d.binary);
         assert!(d.hunks.is_empty());
     }
@@ -211,7 +230,7 @@ mod tests {
         let (_d, r) = repo();
         let big: String = (0..MAX_LINES + 300).map(|i| format!("{i}\n")).collect();
         let id = commit(&r, &[("big.txt", Some(big.as_bytes()))], "big");
-        let d = file_diff(&r, &id, "big.txt", None).unwrap();
+        let d = file_diff(&r, &id, "big.txt", None, false).unwrap();
         assert!(d.truncated);
         assert_eq!(d.total_lines, MAX_LINES + 300);
         assert_eq!(d.hunks.iter().map(|h| h.lines.len()).sum::<usize>(), MAX_LINES);
@@ -224,17 +243,46 @@ mod tests {
         commit(&r, &[("old.txt", Some(body.as_bytes()))], "init");
         let edited = body.replace("row 5\n", "row five\n");
         let id = commit(&r, &[("old.txt", None), ("new.txt", Some(edited.as_bytes()))], "rename");
-        let d = file_diff(&r, &id, "new.txt", Some("old.txt")).unwrap();
+        let d = file_diff(&r, &id, "new.txt", Some("old.txt"), false).unwrap();
         let lines: Vec<_> = d.hunks.iter().flat_map(|h| &h.lines).collect();
         assert_eq!(lines.iter().filter(|l| l.kind == '+').count(), 1);
         assert_eq!(lines.iter().filter(|l| l.kind == '-').count(), 1);
     }
 
     #[test]
+    fn full_view_keeps_every_line_in_one_hunk() {
+        let (_d, r) = repo();
+        let body: String = (1..=40).map(|i| format!("line {i}\n")).collect();
+        commit(&r, &[("a.txt", Some(body.as_bytes()))], "init");
+        let changed = body.replace("line 3\n", "line three\n").replace("line 35\n", "");
+        let id = commit(&r, &[("a.txt", Some(changed.as_bytes()))], "change");
+        assert_eq!(file_diff(&r, &id, "a.txt", None, false).unwrap().hunks.len(), 2);
+        let d = file_diff(&r, &id, "a.txt", None, true).unwrap();
+        assert_eq!(d.hunks.len(), 1);
+        let lines = &d.hunks[0].lines;
+        assert_eq!(lines.iter().filter(|l| l.kind != '+').count(), 40);
+        assert_eq!(lines.iter().filter(|l| l.kind != '-').count(), 39);
+        assert_eq!((lines[0].old_no, lines[0].text.as_str()), (Some(1), "line 1"));
+        assert_eq!(lines.last().unwrap().text, "line 40");
+    }
+
+    #[test]
+    fn full_view_of_a_renamed_file() {
+        let (_d, r) = repo();
+        let body: String = (1..=30).map(|i| format!("row {i}\n")).collect();
+        commit(&r, &[("old.txt", Some(body.as_bytes()))], "init");
+        let edited = body.replace("row 5\n", "row five\n");
+        let id = commit(&r, &[("old.txt", None), ("new.txt", Some(edited.as_bytes()))], "rename");
+        let d = file_diff(&r, &id, "new.txt", Some("old.txt"), true).unwrap();
+        assert_eq!(d.hunks.len(), 1);
+        assert_eq!(d.hunks[0].lines.iter().filter(|l| l.kind == ' ').count(), 29);
+    }
+
+    #[test]
     fn unknown_path_gives_empty_diff() {
         let (_d, r) = repo();
         let id = commit(&r, &[("a.txt", Some(b"a\n"))], "init");
-        let d = file_diff(&r, &id, "nope.txt", None).unwrap();
+        let d = file_diff(&r, &id, "nope.txt", None, false).unwrap();
         assert!(d.hunks.is_empty() && !d.binary);
     }
 }

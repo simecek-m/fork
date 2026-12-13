@@ -138,11 +138,13 @@ with initials and e-mail, date, full ID with copy, clickable parents and the bra
 files with +/−.
 
 **Diff window**: clicking a file (or Enter on it) opens its diff in a separate non-modal window, one per commit;
-another file of the same commit reuses it. The header shows the kind, the path (copyable), +/−, Unified / Side by
-side (remembered), and previous / next file with "1 / 4" (Alt+↑/↓, ⌥↑/⌥↓ on macOS); a second row the commit (ID,
-subject, author, time). Esc closes it; opening another repository closes all diff windows. Side by side pairs a
-run of deleted lines with the added lines after it. Binary files and files over 4 MB show a note instead, diffs
-longer than 5,000 lines are cut off.
+another file of the same commit reuses it. The header shows the kind, the path (copyable), +/−, Changes / Whole
+file and Unified / Side by side (both remembered), and previous / next file with "1 / 4" (Alt+↑/↓, ⌥↑/⌥↓ on macOS);
+a second row the commit (ID, subject, author, time). Esc closes it; opening another repository closes all diff
+windows. Changes shows the changed hunks with three lines around them; Whole file shows every line of the file with
+the changes marked in place. Side by side pairs a run of deleted lines with the added lines after it. Code is
+syntax-highlighted (highlight.js, common languages picked by file name; other files stay plain). Binary files and
+files over 4 MB show a note instead; diffs longer than 5,000 lines (20,000 in Whole file) are cut off.
 
 **Command palette**: Ctrl+K / ⌘K (also Ctrl+Shift+P / ⇧⌘P), the ⌘ button in the History header or
 View › Command Palette… on macOS. One search over commands, branches, tags and commits, case- and

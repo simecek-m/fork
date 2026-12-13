@@ -1,6 +1,7 @@
 // Diff window: one non-modal window per commit showing one of its files. The main window opens
 // it (or switches it to another file) through the open_diff command. Alt+↑/↓ (⌥↑/⌥↓) move
-// between the commit's files, Esc closes the window.
+// between the commit's files, Esc closes the window. The header switches between unified and
+// side-by-side, and between the changes only and the whole file; both choices are remembered.
 import './platform';
 import './styles.css';
 import { listen } from '@tauri-apps/api/event';
@@ -19,6 +20,7 @@ import { laneVar } from './tokens';
 import { WindowControls } from './views/WindowControls';
 
 const MODE_KEY = 'fork.diffMode';
+const FULL_KEY = 'fork.diffFull';
 const alt = isMac ? '⌥' : 'Alt+';
 
 function DiffApp() {
@@ -29,6 +31,8 @@ function DiffApp() {
   const [mode, setModeState] = useState<DiffMode>(localStorage.getItem(MODE_KEY) === 'split' ? 'split' : 'unified');
   const [copied, setCopied] = useState(false);
   const setMode = (m: DiffMode) => { setModeState(m); localStorage.setItem(MODE_KEY, m); };
+  const [full, setFullState] = useState(localStorage.getItem(FULL_KEY) === '1');
+  const setFull = (f: boolean) => { setFullState(f); localStorage.setItem(FULL_KEY, f ? '1' : '0'); };
 
   useEffect(() => {
     api.diffTarget().then(setTarget);
@@ -94,6 +98,13 @@ function DiffApp() {
           <span class="muted dw-path">{err ?? t('diff.loading')}</span>
         )}
         <span class="drag-fill" data-tauri-drag-region />
+        <div class="seg" role="radiogroup" aria-label={t('diff.extent')}>
+          {([false, true] as const).map((f) => (
+            <button type="button" key={String(f)} role="radio" aria-checked={full === f} class={full === f ? 'on' : undefined} onClick={() => setFull(f)}>
+              {t(f ? 'diff.wholeFile' : 'diff.changesOnly')}
+            </button>
+          ))}
+        </div>
         <div class="seg" role="radiogroup" aria-label={t('diff.mode')}>
           {(['unified', 'split'] as const).map((m) => (
             <button type="button" key={m} role="radio" aria-checked={mode === m} class={mode === m ? 'on' : undefined} onClick={() => setMode(m)}>
@@ -121,7 +132,7 @@ function DiffApp() {
           <span class="muted dw-by">{shown.author.name} · {when(shown.author.time)}</span>
         </div>
       )}
-      <main class="dw-body">{shown && file && <DiffView key={shown.id + file.path} commit={shown.id} file={file} mode={mode} />}</main>
+      <main class="dw-body">{shown && file && <DiffView key={shown.id + file.path} commit={shown.id} file={file} mode={mode} full={full} />}</main>
     </div>
   );
 }

@@ -85,7 +85,8 @@ export const api = {
   commitDetail: (id: string) => invoke<CommitDetail>('commit_detail', { id }),
   /** Palette search over all commits (ID prefix or message); a newer call cancels the running one. */
   searchCommits: (query: string, limit: number) => invoke<ListCommit[]>('search_commits', { query, limit }),
-  fileDiff: (id: string, path: string, oldPath: string | null) => invoke<FileDiff>('file_diff', { id, path, oldPath }),
+  /** `full`: the whole file with its changes marked, instead of the changed hunks only. */
+  fileDiff: (id: string, path: string, oldPath: string | null, full: boolean) => invoke<FileDiff>('file_diff', { id, path, oldPath, full }),
   /** Shows a file of a commit in the diff window (opens it, or switches the open one). */
   openDiff: (commit: string, path: string, color: number) => invoke<void>('open_diff', { commit, path, color }),
   diffTarget: () => invoke<DiffTarget | null>('diff_target'),

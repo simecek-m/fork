@@ -51,6 +51,15 @@ const dark = {
   headRing: 'rgba(244,114,182,.35)',
   fieldBottomWin: '#A9A4B5',
   scrollbar: 'rgba(127,127,127,.35)',
+  /** Syntax highlighting in the diff window (highlight.js classes, see styles.css). */
+  synKeyword: '#C4B5FD',
+  synString: '#FDE68A',
+  synNumber: '#FDBA74',
+  synComment: '#8C8799',
+  synTitle: '#93C5FD',
+  synType: '#99F6E4',
+  synAttr: '#F9A8D4',
+  synMeta: '#A5B4FC',
 };
 
 const light: typeof dark = {
@@ -99,6 +108,14 @@ const light: typeof dark = {
   headRing: 'rgba(219,39,119,.22)',
   fieldBottomWin: '#5E5A6B',
   scrollbar: 'rgba(127,127,127,.35)',
+  synKeyword: '#6D28D9',
+  synString: '#9A3412',
+  synNumber: '#B45309',
+  synComment: '#6E6A7C',
+  synTitle: '#1D4ED8',
+  synType: '#0F766E',
+  synAttr: '#BE185D',
+  synMeta: '#4338CA',
 };
 
 /**

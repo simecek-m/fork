@@ -57,4 +57,17 @@ eq('layout: dragging the hidden panel back', [detailDrag(119, 560, REOPEN_AT), d
   { hidden: true, width: 300 }, { hidden: false, width: 300 },
 ]);
 eq('layout: sidebar limit without a docked panel', sideMax(960, fitPanels(960, 252, 372, true)), 400);
+
+// syntax highlighting of diff lines
+import { highlightHunks, languageOf, splitHtmlLines } from '../src/highlight.ts';
+eq('highlight: language by name', ['src/a.tsx', 'Cargo.toml', 'Dockerfile', 'x/Makefile', 'README', 'notes.txt'].map(languageOf), ['typescript', 'ini', 'dockerfile', 'makefile', null, null]);
+eq('highlight: open spans are closed and reopened per line', splitHtmlLines('<span class="c">/* a\nb */</span> x'), ['<span class="c">/* a</span>', '<span class="c">b */</span> x']);
+const H = (kind: ' ' | '-' | '+' | '\\', text: string) => ({ kind, oldNo: null, newNo: null, text });
+const hl = highlightHunks('a.ts', [{ header: '', lines: [H(' ', '/* one'), H('-', 'two */'), H('+', 'let x = 1;'), H(' ', 'done */'), H('\\', 'eof')] }])!;
+eq('highlight: one entry per line, none for the newline marker', [hl[0].length, hl[0][4]], [5, null]);
+eq('highlight: a comment spans lines on the old side', hl[0][1]!.startsWith('<span class="hljs-comment">'), true);
+eq('highlight: the new side keeps the comment open over the added line', [hl[0][2]!.startsWith('<span class="hljs-comment">'), hl[0][3]!.includes('hljs-comment')], [true, true]);
+eq('highlight: keywords', highlightHunks('a.rs', [{ header: '', lines: [H('+', 'let x = 1;')] }])![0][0]!.includes('<span class="hljs-keyword">let</span>'), true);
+eq('highlight: unknown files are left plain', highlightHunks('notes.txt', []), null);
+eq('highlight: text is escaped', highlightHunks('a.json', [{ header: '', lines: [H('+', '"<b>"')] }])![0][0]!.includes('&lt;b&gt;'), true);
 if (failed) { console.error(`${failed} failed`); process.exit(1); }

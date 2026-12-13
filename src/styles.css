@@ -531,3 +531,14 @@ mark.hit { background: transparent; color: var(--accent); font-weight: 800; }
 .diff table.split col.c-sign { width: 22px; }
 .diff table.split td.code { white-space: pre-wrap; word-break: break-all; }
 .diff table.split td.half + td.no { border-left: 1px solid var(--line); }
+/* syntax highlighting (highlight.js classes), colours from the syn-* tokens */
+.diff .hljs-keyword, .diff .hljs-literal, .diff .hljs-selector-tag, .diff .hljs-doctag, .diff .hljs-section { color: var(--syn-keyword); }
+.diff .hljs-string, .diff .hljs-regexp, .diff .hljs-char\.escape_, .diff .hljs-template-tag, .diff .hljs-addition { color: var(--syn-string); }
+.diff .hljs-number, .diff .hljs-symbol, .diff .hljs-bullet, .diff .hljs-link { color: var(--syn-number); }
+.diff .hljs-comment, .diff .hljs-quote { color: var(--syn-comment); font-style: italic; }
+.diff .hljs-title, .diff .hljs-title\.function_, .diff .hljs-function .hljs-title { color: var(--syn-title); }
+.diff .hljs-type, .diff .hljs-title\.class_, .diff .hljs-class .hljs-title, .diff .hljs-built_in, .diff .hljs-selector-class { color: var(--syn-type); }
+.diff .hljs-attr, .diff .hljs-attribute, .diff .hljs-property, .diff .hljs-name, .diff .hljs-selector-id, .diff .hljs-variable, .diff .hljs-template-variable { color: var(--syn-attr); }
+.diff .hljs-meta, .diff .hljs-meta .hljs-keyword, .diff .hljs-selector-pseudo, .diff .hljs-selector-attr { color: var(--syn-meta); }
+.diff .hljs-emphasis { font-style: italic; }
+.diff .hljs-strong { font-weight: 700; }
