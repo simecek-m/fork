@@ -9,7 +9,9 @@
   Windows&nbsp;10/11 · macOS · Rust + libgit2 · Tauri&nbsp;2 · Preact
 </p>
 
----
+<p align="center">
+  <img src="docs/screenshots/main-dark.png" alt="Fork main window: sidebar, history graph and commit detail">
+</p>
 
 Fork shows a repository's **branches, tags and history as a graph**, with the detail of every commit
 and the diff of every file. It never checks out, fetches, pushes or writes to the index, so it can stay
@@ -39,6 +41,10 @@ open next to your editor and simply follows what other tools do in the repositor
 | Settings | Ctrl+, | ⌘, |
 
 `fork <folder>` opens a repository from the command line; a second launch reuses the running window.
+
+| Diff window | Light theme |
+|---|---|
+| <img src="docs/screenshots/diff.png" alt="Diff window with syntax highlighting"> | <img src="docs/screenshots/main-light.png" alt="Main window in the light theme"> |
 
 ## Installing
 
